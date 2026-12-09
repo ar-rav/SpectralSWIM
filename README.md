@@ -4,7 +4,9 @@
 sound around it. It keeps sweeping sounds sharp and colours each pitch by the direction the
 sound comes from. A browser viewer, **virtualSWIM**, shows the same picture on a laptop.
 
-ECE446 Audio, Acoustics and Sensing, University of Toronto, Fall 2026.
+See Github Pages link [https://ar-rav.github.io/SpectralSWIM/] for VirtualSWIM.
+
+University of Toronto, Fall 2026.
 Team: Arnav Ravi, Marius Frouin, Audita Ahmed, Gabriel Portron.
 
 ## Aim

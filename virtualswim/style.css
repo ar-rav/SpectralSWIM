@@ -1,0 +1,100 @@
+/* virtualSWIM -- a small, dependency-free dark theme. The plot stays black so the
+   LED colours read true. Font: Noto Sans (SIL OFL 1.1, subset, bundled in fonts/). */
+@font-face {
+  font-family: "Noto Sans";
+  src: url("fonts/NotoSans-subset.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+:root {
+  --bg: #000; --panel: #000; --raise: #141414; --hover: #222; --line: #262626;
+  --text: #f2f2f2; --dim: #a6a6a6; --accent: #5cb8ff;
+  --live: #3ddc84; --rec: #f5b942; --syn: #b794f6; --none: #777;
+  --font: "Noto Sans", sans-serif;
+  --radius: 8px;
+  font-size: 19px;                       /* everything scales from here */
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  display: grid; grid-template-rows: auto 1fr auto;
+  background: var(--bg); color: var(--text);
+  font: 400 1rem/1.45 var(--font); font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------------------------------------------------------------- header */
+header {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem;
+  padding: .8rem 1.2rem; background: var(--panel); border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: .7rem; min-width: 0; }
+h1 { margin: 0; font-size: 1.35rem; font-weight: 700; letter-spacing: -.01em; }
+#srcdetail { color: var(--dim); font-size: .85rem; max-width: 28ch;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spacer { flex: 1; }
+.group { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+.tools { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .45rem 1rem;
+  padding-top: .65rem; border-top: 1px solid var(--line); }
+.tools .group + .group { padding-left: 1rem; border-left: 1px solid var(--line); }
+
+.badge {
+  font-size: .78rem; font-weight: 700; letter-spacing: .08em; white-space: nowrap;
+  padding: .25rem .7rem; border-radius: 999px; border: 1px solid currentColor;
+}
+.badge.live { color: var(--live); } .badge.rec { color: var(--rec); }
+.badge.syn { color: var(--syn); }   .badge.none { color: var(--none); }
+
+/* ---------------------------------------------------------------- controls */
+button, select, label.btn {
+  height: 2.6rem; padding: 0 1rem; border-radius: var(--radius);
+  background: var(--raise); color: var(--text); border: 1px solid var(--line);
+  font: 500 .95rem var(--font); cursor: pointer; display: inline-flex; align-items: center;
+  transition: background .15s, border-color .15s;
+}
+button:hover:not(:disabled), select:hover, label.btn:hover { background: var(--hover); border-color: #444; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button:disabled { opacity: .38; cursor: default; }
+button.primary { border-color: var(--accent); color: var(--accent); }
+button.on { border-color: #ff6b6b; color: #ff9b9b; }
+select {
+  appearance: none; padding-right: 2rem;
+  background: var(--raise) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23a6a6a6' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right .7rem center;
+}
+.field { display: inline-flex; align-items: center; gap: .45rem; color: var(--dim); font-size: .95rem; }
+input[type=file] { display: none; }
+input[type=range] { accent-color: var(--accent); width: 8rem; }
+
+body:not(.expo) .expo-only, body.expo .time-only { display: none !important; }   /* hide only: shown keeps its own layout */
+
+/* ---------------------------------------------------------------- layout */
+main { display: grid; grid-template-columns: 1fr 19rem; min-height: 0; }
+#plotwrap { position: relative; min-height: 0; background: #000; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#expo { object-fit: contain; }
+
+aside { background: var(--panel); border-left: 1px solid var(--line); padding: 1.1rem 1.2rem; overflow: auto; }
+aside section { padding-bottom: 1.1rem; margin-bottom: 1.1rem; border-bottom: 1px solid var(--line); }
+aside section:last-child { border-bottom: 0; }
+aside h2 { margin: 0 0 .55rem; font-size: .78rem; font-weight: 700; letter-spacing: .1em;
+  text-transform: uppercase; color: var(--dim); }
+#mode { font-size: 1.05rem; font-weight: 600; }
+.note, #modesub { color: var(--dim); font-size: .9rem; margin-top: .4rem; }
+.bar { height: 1rem; border-radius: 4px; border: 1px solid var(--line); position: relative; }
+.ticks { display: flex; justify-content: space-between; color: var(--dim); font-size: .85rem; margin-top: .3rem; }
+.swatch { display: flex; align-items: center; gap: .6rem; margin: .35rem 0; font-size: .95rem; }
+.swatch i { width: 1rem; height: 1rem; border-radius: 4px; flex: none; border: 1px solid #0008; }
+#readout { white-space: pre-line; min-height: 4.5em; font-size: .95rem; color: var(--text); }
+
+footer {
+  display: flex; flex-wrap: wrap; gap: .3rem 1.4rem; padding: .45rem 1.2rem;
+  background: var(--panel); border-top: 1px solid var(--line); color: var(--dim); font-size: .88rem;
+}
+#msg { color: var(--rec); }
+.settings { display: flex; flex-direction: column; gap: .35rem; margin-bottom: .6rem; }
+.settings label { display: flex; justify-content: space-between; align-items: center; gap: .6rem; color: var(--dim); font-size: .95rem; }
+.settings input { width: 8rem; height: 2.6rem; padding: 0 .8rem; border-radius: var(--radius);
+  background: var(--raise); color: var(--text); border: 1px solid var(--line); font: 500 .95rem var(--font); }

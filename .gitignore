@@ -1,0 +1,100 @@
+# C, C++ and Arduino build outputs
+build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+*.o
+*.obj
+*.a
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+a.out
+/host/host_sim
+/host/make_fixture
+.pio/
+/spectral_swim/**/*.elf
+/spectral_swim/**/*.hex
+/spectral_swim/**/*.eep
+/spectral_swim/**/*.map
+/spectral_swim/**/*.ino*.bin
+/spectral_swim/**/*.uf2
+
+# LaTeX intermediates
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.dvi
+*.fdb_latexmk
+*.fls
+*.lof
+*.lot
+*.nav
+*.run.xml
+*.snm
+*.synctex
+*.synctex.gz
+*.toc
+*.vrb
+*.xdv
+/paper/**/*.out
+# Build the paper; don't commit its PDF.
+/paper/**/*.pdf
+
+# Python environments, caches and packaging
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+*.egg-info/
+.coverage
+.coverage.*
+htmlcov/
+
+# Node dependencies and generated web or package output
+node_modules/
+dist/
+coverage/
+.parcel-cache/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# AGENT Files
+
+REVIEW*md
+PLAN*md
+*TEST.md
+HANDOVER.md
+
+# Logs and measurements stay local: bench and serial logs, level traces, viewer recordings.
+# The synthetic fixture is not a log.
+/data/
+*.log
+*.csv
+*.jsonl
+!/virtualswim/fixture_synthetic.jsonl
+
+# Local environment, tooling and OS files
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+.envrc
+/.codex/
+/.claude/*
+!/.claude/launch.json
+.DS_Store
+Thumbs.db
+*.swp

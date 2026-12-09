@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>virtualSWIM</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preload" href="fonts/NotoSans-subset.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>virtualSWIM</h1>
+    <span id="badge" class="badge none">NO SOURCE</span>
+    <span id="srcdetail">Connect the wand or open a recording</span>
+  </div>
+  <span class="spacer"></span>
+  <div class="group">
+    <select id="view" title="Time history: the wand stays still and time moves. Long exposure: the camera records where the wand moved, like a SWIM photo.">
+      <option value="time">Time history</option><option value="expo">Long exposure (camera)</option>
+    </select>
+    <label class="field" title="History length / exposure length">Window
+      <select id="span"><option value="2">2 s</option><option value="5">5 s</option><option value="10" selected>10 s</option><option value="20">20 s</option><option value="50">50 s</option></select></label>
+  </div>
+  <div class="tools">
+    <div class="group">
+      <button id="connect" class="primary" title="Chrome or Edge: pick the Teensy's USB serial port">Connect wand</button>
+      <button id="disconnect" disabled>Disconnect</button>
+    </div>
+    <div class="group time-only">
+      <button id="record" disabled title="Keep every line of the live stream">Record</button>
+      <button id="save" disabled>Save</button>
+      <label class="btn" title="Replay a .jsonl recording at its original pace">Open…
+        <input id="file" type="file" accept=".jsonl,.txt,.log,application/json"></label>
+      <button id="pause" disabled>Pause</button>
+      <button id="restart" disabled>Restart</button>
+    </div>
+    <div class="group expo-only">
+      <button id="camera">Start camera</button>
+      <button id="expoReset">New exposure</button>
+      <button id="expoSave">Save image</button>
+      <label class="field" title="Only pixels at least this bright (max of R, G, B) are kept: raise it in a lit room">Threshold
+        <input id="thr" type="range" min="20" max="250" value="120"></label>
+    </div>
+  </div>
+</header>
+<main>
+  <div id="plotwrap"><canvas id="plot" class="time-only"></canvas><canvas id="expo" class="expo-only"></canvas></div>
+  <aside>
+    <section>
+      <h2>Showing</h2>
+      <div id="mode">—</div>
+      <div id="modesub"></div>
+    </section>
+    <section>
+      <h2>Colour</h2>
+      <div id="legend"><div class="note">Appears once data arrives.</div></div>
+    </section>
+    <section class="spectrum-key">
+      <h2>Brightness = level</h2>
+      <div class="bar" style="background:linear-gradient(90deg,#000,#fff)"></div>
+      <div class="ticks"><span id="lvlLo">−54 dBFS</span><span id="lvlHi">−12 dBFS</span></div>
+    </section>
+    <section class="time-only spectrum-key">
+      <h2>Reading the trace</h2>
+      <div class="note">Height is pitch, as on the wand. The right edge is now (t = 0).<br>
+        Grey lines: tick marks every <span id="tickHz">500</span> Hz.<br>Hatched: data that never arrived.<br>
+        Dashed line: settings changed.<br>Faint white lines: the wand's time ruler (brighter: major).</div>
+    </section>
+    <section>
+      <h2>Wand settings</h2>
+      <div class="settings" title="Type any value; the lists suggest 1-2-5 steps">
+        <label>Mode <select id="sMode"><option value="s">spectrum</option><option value="w">traditional SWIM</option></select></label>
+        <label>Centre / Hz <input id="sCenter" type="number" step="any" list="dlHz"></label>
+        <label>Span / Hz <input id="sSpan" type="number" step="any" min="0" list="dlHz"></label>
+        <label>Window <select id="sN"><option value="256">256 (6 ms)</option><option value="512">512 (12 ms)</option>
+          <option value="1024">1024 (23 ms)</option><option value="2048">2048 (46 ms)</option></select></label>
+        <label>Analysis <select id="sBank"><option value="1">chirplet bank</option><option value="0">plain STFT</option></select></label>
+        <label>Colour <select id="sHue"><option value="d">L–R phase</option><option value="r">sweep rate</option></select></label>
+        <label>Ticks / Hz <input id="sMark" type="number" step="any" min="0" list="dlMark" title="0 = off"></label>
+        <label>Ruler / s <input id="sRuler" type="number" step="any" min="0" list="dlRuler" title="Dark LEDs blink dim white this often (0 = off, at least 0.35 s)"></label>
+        <label>Major every <input id="sMajor" type="number" step="1" min="0" list="dlMajor" title="Every k-th ruler mark is a major one: the whole strip on the wand, a brighter line here (0 = none)"></label>
+        <label>SWIM L ref / Hz <input id="sRefL" type="number" step="any" min="0" title="L mic's reference, red dot (0 = off; 1 mHz steps)"></label>
+        <label>SWIM R ref / Hz <input id="sRefR" type="number" step="any" min="0" title="R mic's reference, blue dot (0 = off; 1 mHz steps)"></label>
+        <label>SWIM L scale / dB <input id="sScaleL" type="number" step="any" max="0" title="In-phase level (dB re a full-scale sine) that reaches the end of the strip"></label>
+        <label>SWIM R scale / dB <input id="sScaleR" type="number" step="any" max="0" title="In-phase level (dB re a full-scale sine) that reaches the end of the strip"></label>
+      </div>
+      <datalist id="dlHz"></datalist><datalist id="dlMark"></datalist><datalist id="dlRuler"></datalist><datalist id="dlMajor"></datalist>
+      <div class="group">
+        <button id="sSend" disabled title="The wand applies these at once. Current firmware keeps them only until power-off unless you Save (older firmware saves every send)">Apply</button>
+        <button id="sSave" disabled title="Store the wand's live settings in its EEPROM, so it powers up with them">Save on wand</button>
+        <button id="sRevert" disabled title="Discard unsaved settings: the wand goes back to its saved ones">Revert</button>
+        <button id="sDefaults" title="Fill in the default settings (then Apply)">Defaults</button>
+      </div>
+      <div id="sState" class="note"></div>
+      <div id="sNote" class="note"></div>
+    </section>
+    <section class="expo-only">
+      <h2>Long exposure</h2>
+      <div class="note">Like a SWIM photo: each LED is painted where the wand was, and fades after
+        the window. Raise the threshold until only the LEDs remain.</div>
+    </section>
+    <section class="time-only">
+      <h2>Under the cursor</h2>
+      <div id="readout" class="note">Hover over the trace.</div>
+    </section>
+  </aside>
+</main>
+<footer>
+  <span id="stat">0 columns</span><span id="rate"></span><span id="drops"></span><span id="msg"></span>
+</footer>
+<script src="decoder.js"></script>
+<script src="exposure.js"></script>
+<script src="settings.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const N = VS.NUM_LEDS, MAX_COLS = 6000;
+const EVERY_FOR_WINDOW = {2: 1, 5: 1, 10: 2, 20: 4, 50: 8};   // analysis frames per column: ~1 column per pixel
+const span = () => +$('span').value;
+
+// ---------------------------------------------------------------- state
+let decoder, frames, gaps, bounds, cfg;   // decoded columns (+ .ring = texture column), lost runs, config changes
+let source = 'none';                      // none | live | rec | syn
+let ring, ringCtx, ringPos;               // texture: one 1 x 36 pixel column per frame
+let paused = false;
+let replayLines = null, replayS = [], replayIdx = 0, replayClock = 0, replayT0 = 0, replayStartMs = 0, pausedAtMs = 0;
+const replaySpeed = +(new URLSearchParams(location.search).get('speed') || 1);   // 1 = original pace
+let port = null, reader = null, recordOn = false, recordLines = [], recordedFrames = 0, liveTimes = [];
+const colImg = new ImageData(1, N);
+
+function clearHistory() {
+  decoder = new VS.VSDecoder();
+  frames = []; gaps = []; bounds = []; cfg = null;
+  ring = document.createElement('canvas'); ring.width = MAX_COLS; ring.height = N;
+  ringCtx = ring.getContext('2d'); ringPos = 0;
+  setLegend(null);
+}
+clearHistory();
+
+// ---------------------------------------------------------------- input
+function handleLine(line, live) {
+  if (live && recordOn && line.trim().startsWith('{')) recordLines.push(line.trim());
+  for (const ev of decoder.feed(line)) {
+    if (live && recordOn && ev.type === 'frame') recordedFrames++;   // what a replay can show
+    if (ev.type === 'cfg') {
+      // A new band or a mode switch starts a new history (SWIM sends no columns yet).
+      if (cfg && (!sameAxis(cfg, ev.cfg) || cfg.mode !== ev.cfg.mode)) { frames = []; gaps = []; bounds = []; }
+      const changed = !cfg || ['preset', 'hue', 'bank', 'n', 'markHz', 'flash', 'flashMajor', 'mode'].some(k => cfg[k] !== ev.cfg[k]);
+      cfg = ev.cfg;
+      if (changed || !bounds.length) bounds.push({s: null, cfg});   // a new column rate alone is no boundary
+      setLegend(cfg);
+      if (live) showSettings(cfg);
+    } else if (ev.type === 'reset') { frames = []; gaps = []; bounds = [{s: null, cfg}];
+    } else if (ev.type === 'gap') { gaps.push(ev);       // [fromS, toS]: audio no column covers
+    } else if (ev.type === 'frame') { addFrame(ev.frame);
+    } else if (ev.type === 'note') {
+      $('msg').textContent = ev.text;
+      if (live) { panel.refused(); checkSettings(); }       // the wand's only notes are refusals
+    }
+  }
+}
+function sameAxis(a, b) {
+  return a.fs === b.fs && a.ledHz.every((v, i) => Math.abs(v - b.ledHz[i]) < 0.05);
+}
+const half = f => f.cfg.hop * f.cfg.every / 2;       // a column covers s +- half (samples)
+function addFrame(f) {
+  const b = bounds[bounds.length - 1];
+  if (b && b.s === null) b.s = f.s;               // first column under this config
+  const lut = f.cfg.lut, mk = f.cfg.markRgb;
+  for (let m = 0; m < N; m++) {                   // LED 0 (lowest) at the bottom row
+    const o = 4 * (N - 1 - m), r = f.rgb[3 * m], g = f.rgb[3 * m + 1], bl = f.rgb[3 * m + 2];
+    const tick = mk && r === mk[0] && g === mk[1] && bl === mk[2] && (r | g | bl);
+    colImg.data[o] = tick ? 34 : lut[r]; colImg.data[o + 1] = tick ? 34 : lut[g];   // keep ticks faint
+    colImg.data[o + 2] = tick ? 34 : lut[bl]; colImg.data[o + 3] = 255;
+  }
+  ringCtx.putImageData(colImg, ringPos, 0);
+  f.ring = ringPos; ringPos = (ringPos + 1) % MAX_COLS;
+  frames.push(f);
+  if (frames.length >= MAX_COLS) frames.shift();
+  if (source === 'live') { liveTimes.push(performance.now()); if (liveTimes.length > 60) liveTimes.shift(); }
+}
+
+// ---------------------------------------------------------------- legend
+const hueCss = h => `rgb(${VS.hsvToRgb(h, 1, 1).join(',')})`;
+function setLegend(c) {
+  if (!c) { $('mode').textContent = '—'; $('modesub').textContent = '';
+    $('legend').innerHTML = '<div class="note">Appears once data arrives.</div>'; return; }
+  for (const el of document.querySelectorAll('.spectrum-key')) el.hidden = c.mode === 'swim';   // spectrum plot keys
+  if (c.mode === 'swim') {
+    const ref = f => f > 0 ? `${f.toFixed(3)} Hz` : 'off';
+    $('mode').textContent = 'Traditional SWIM';
+    $('modesub').textContent = `L ${ref(c.ref[0])} · R ${ref(c.ref[1])} · ${c.n}-sample window`;
+    $('legend').innerHTML =
+      `<div class="swatch"><i style="background:#f00"></i>L mic: red dot</div>
+       <div class="swatch"><i style="background:#00f"></i>R mic: blue dot</div>
+       <div class="swatch"><i style="background:#f0f"></i>both on one LED</div>
+       <div class="note">A dot's position is the in-phase part, from −full scale (LED 0) to +full scale (LED 35);
+         full scale L ${c.scaleDb[0].toFixed(1)} dB, R ${c.scaleDb[1].toFixed(1)} dB re a full-scale sine.<br>
+         It depends on level as well as phase, so two dots meeting is not a phase match.<br>
+         The wand sends no SWIM data yet: nothing is plotted or recorded. Watch the strip.</div>`;
+    return;
+  }
+  $('modesub').textContent = `${c.bank ? 'Chirplet bank' : 'Plain STFT (no chirplets)'} · ${c.n}-sample window`;
+  $('lvlLo').textContent = `${c.floorDb} dBFS`; $('lvlHi').textContent = `${c.refDb} dBFS`; $('tickHz').textContent = c.markHz;
+  if (c.hue === 'rate') {
+    $('mode').textContent = `${presetText(c)}colour = sweep`;
+    const names = ['falling fast', 'falling', 'steady', 'rising', 'rising fast'];
+    const k = c.kappa0 / 1000;
+    $('legend').innerHTML = names.map((t, h) => `<div class="swatch"><i style="background:${hueCss(h / 6)}"></i>${t}</div>`).join('') +
+      `<div class="note">Steps at ±${(0.5 * k).toFixed(1)} and ±${(1.5 * k).toFixed(1)} kHz/s.</div>`;
+  } else {
+    $('mode').textContent = `${presetText(c)}colour = L–R phase`;
+    const stops = Array.from({length: 37}, (_, i) => `${hueCss(i / 36)} ${(100 * i / 36).toFixed(1)}%`);
+    const endDeg = 360 * 2000 * c.d / c.c, pos = d => (50 + 50 * d / 180).toFixed(1);   // sound off an end, 2 kHz
+    const mark = d => `<span style="position:absolute;left:${pos(d)}%;top:-4px;bottom:-4px;border-left:2px solid #fff"></span>`;
+    $('legend').innerHTML =
+      `<div class="bar" style="background:linear-gradient(90deg,${stops.join(',')})">${mark(-endDeg)}${mark(endDeg)}</div>
+       <div class="ticks"><span>−180°</span><span>0°</span><span>+180°</span></div>
+       <div class="note">A direction cue, not a bearing.<br>Cyan: sound from the side of the wand.<br>
+         White marks: sound off an end, at 2 kHz (±${endDeg.toFixed(0)}°).<br>The shift grows with pitch.</div>
+       <div class="swatch"><i style="background:#fff"></i>white LED: only one mic hears it</div>`;
+  }
+}
+
+const presetText = c => c.preset ? `Preset ${c.preset} · ` : '';   // 0: settings from virtualSWIM
+
+// ---------------------------------------------------------------- wand settings (kept in the wand's EEPROM)
+// The rules and the edit / send / confirm state live in settings.js (tested in Node); this is
+// only the glue to the inputs. The wand echoes what it stored as a cfg line.
+const S125 = (lo, hi) => { const v = []; for (let p = 1; p <= hi; p *= 10) for (const m of [1, 2, 5]) if (m * p >= lo && m * p <= hi) v.push(m * p); return v; };
+const hz = v => v >= 1000 ? `${+(v / 1000).toFixed(4)} kHz` : `${+v.toFixed(1)} Hz`;
+const SET_IDS = {mode: 'sMode', f0: 'sCenter', span: 'sSpan', n: 'sN', bank: 'sBank', hue: 'sHue', mark: 'sMark', ruler: 'sRuler',
+                 major: 'sMajor', refL: 'sRefL', refR: 'sRefR', scaleL: 'sScaleL', scaleR: 'sScaleR'};
+const datalist = (id, vals) => { $(id).innerHTML = vals.map(v => `<option value="${v}">`).join(''); };
+datalist('dlHz', S125(100, 10000)); datalist('dlMark', [0, ...S125(50, 2000)]);
+datalist('dlRuler', [0, 0.5, 1, 2, 5, 10]); datalist('dlMajor', [0, 2, 5, 10]);
+const panel = VSSettings.makePanel();
+function panelSettings() {
+  const raw = {};
+  for (const [k, id] of Object.entries(SET_IDS)) raw[k] = $(id).value;
+  return VSSettings.canonical(raw);
+}
+function fillPanel(v) { for (const [k, id] of Object.entries(SET_IDS)) $(id).value = v[k]; }
+function showSettings(c) {                            // every cfg from the wand; newer unsent edits are kept
+  const w = VSSettings.fromCfg(c);
+  if (panel.echo(w)) fillPanel(w);
+  checkSettings();
+}
+// SWIM: a reference near 0 Hz or near Nyquist barely rejects its own mirror image (at 2f), so
+// the dot wobbles. Image amplitude for the Gaussian window, sigma = N/6.
+const swimImage = (f, n, fs = 44100) => { const d = Math.min(2 * f % fs, fs - 2 * f % fs), s = n / 6 / fs;
+                                          return Math.exp(-((2 * Math.PI * d * s) ** 2) / 2); };
+function checkSettings() {
+  const {v, why, typedF0} = panelSettings(), notes = [];
+  const wand = panel.wand;
+  if (v.mode === 'w' && wand && !wand.swim) why.push('this wand\'s firmware has no SWIM mode');
+  if (!why.length && v.mode === 'w') {
+    const dots = [['L', 'red', v.refL, v.scaleL], ['R', 'blue', v.refR, v.scaleR]].filter(d => d[2] > 0);
+    notes.push(dots.length ? dots.map(([m, c, f, d]) => `${m}: ${c} dot at ${f.toFixed(3)} Hz, strip end at ${d.toFixed(1)} dB.`).join(' ')
+                           : 'Both references are 0: the strip stays dark.');
+    for (const [m, , f] of dots) if (swimImage(f, v.n) > 0.01)
+      notes.push(`${m}'s reference is so close to 0 Hz or 22.05 kHz that its own mirror image moves the dot (${(100 * swimImage(f, v.n)).toFixed(0)} %).`);
+    notes.push('The plot shows no SWIM data yet; watch the strip.');
+  } else if (!why.length) {
+    const lo = v.f0 - v.span / 2, hi = v.f0 + v.span / 2, wrap = cfg && cfg.d ? cfg.c / (2 * cfg.d) : 4900;
+    notes.push(`LEDs ${hz(lo)} to ${hz(hi)}, ${(v.span / 35).toFixed(1)} Hz apart.`);
+    if (Math.abs(v.f0 - typedF0) > 0.06) notes.push(`Centre becomes ${hz(v.f0)} so the band fits.`);
+    if (hi > wrap) notes.push(`Above ${hz(Math.round(wrap))} the L–R phase wraps.`);
+    if (v.span / 35 < 44100 / v.n) notes.push('LEDs are closer than the window resolves: neighbours share a bin.');
+    if (v.hue === 'r' && !v.bank) notes.push('Sweep colour needs the chirplet bank: with the plain STFT every sound shows as steady (green).');
+  }
+  $('sNote').textContent = [...why.map(w => `Can't send: ${w}.`), ...notes].join(' ');
+  $('sSend').disabled = why.length > 0 || !panel.canSend(!!port);
+  $('sSave').disabled = !panel.canSave(!!port);
+  $('sRevert').disabled = !panel.canRevert(!!port);
+  $('sState').textContent = panel.status(!!port);
+}
+const onEdit = () => { panel.edit(); checkSettings(); };
+for (const id of Object.values(SET_IDS)) $(id).oninput = $(id).onchange = onEdit;
+$('sDefaults').onclick = () => { fillPanel(VSSettings.DEFAULTS); onEdit(); };
+$('sSave').onclick = () => sendCmd('S').catch(e => { $('msg').textContent = `Save not sent: ${e.message}`; });   // echo: "saved":true
+$('sRevert').onclick = () => {
+  panel.revertSent(); checkSettings();
+  sendCmd('R').catch(e => { panel.revertFailed(); checkSettings(); $('msg').textContent = `Revert not sent: ${e.message}`; });
+};
+$('sSend').onclick = () => {
+  const {v, why} = panelSettings();
+  if (why.length || !panel.canSend(!!port)) return;
+  panel.send(v); checkSettings();
+  sendCmd(VSSettings.line(v, !!(panel.wand && panel.wand.swim))).catch(e => {
+    panel.refused(); checkSettings(); $('msg').textContent = `Settings not sent: ${e.message}`;
+  });
+};
+fillPanel(VSSettings.DEFAULTS); checkSettings();
+
+// ---------------------------------------------------------------- time history
+const plot = $('plot'), ctx = plot.getContext('2d');
+const PAD = {l: 72, r: 18, t: 34, b: 58};
+const FONT = '"Noto Sans", sans-serif';
+let mouse = null;
+function resize() {                                  // measure the box: the canvas is 0 x 0 while hidden
+  const r = $('plotwrap').getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  plot.width = Math.round(r.width * dpr); plot.height = Math.round(r.height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+new ResizeObserver(resize).observe($('plotwrap'));   // the box changes with fonts, wrapping and view, not only the window
+plot.addEventListener('mousemove', e => { const r = plot.getBoundingClientRect(); mouse = {x: e.clientX - r.left, y: e.clientY - r.top}; });
+plot.addEventListener('mouseleave', () => { mouse = null; $('readout').textContent = 'Hover over the trace.'; });
+
+function nowS() {                                     // t = 0, in audio samples
+  if (source === 'rec' || source === 'syn') return replayClock;
+  const f = frames[frames.length - 1];
+  return f ? f.s + half(f) : 0;
+}
+const niceStep = x => { const p = 10 ** Math.floor(Math.log10(x)); return [1, 2, 2.5, 5, 10].find(m => m * p >= x) * p; };
+
+function drawTime() {
+  const W = plot.clientWidth, H = plot.clientHeight;
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, plot.width, plot.height); ctx.restore();
+  const x0 = PAD.l, x1 = W - PAD.r, y0 = PAD.t, y1 = H - PAD.b, pw = x1 - x0, ph = y1 - y0;
+  ctx.fillStyle = '#000'; ctx.fillRect(x0, y0, pw, ph);
+  const c = cfg, win = span();
+  if (!c) {
+    ctx.fillStyle = '#777'; ctx.font = `20px ${FONT}`; ctx.textAlign = 'center';
+    ctx.fillText('No data yet: connect the wand, or open a recording.', x0 + pw / 2, y0 + ph / 2);
+    return;
+  }
+  const now = nowS(), sMin = now - win * c.fs, X = s => x0 + pw * (s - sMin) / (win * c.fs);
+  ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, pw, ph); ctx.clip();
+  ctx.imageSmoothingEnabled = false;
+  for (let i = frames.length - 1; i >= 0; i--) {     // columns, newest first
+    const f = frames[i], h = half(f);
+    if (f.s > now) continue;                          // replay: not arrived yet
+    if (f.s + h < sMin) break;
+    let j = i;                                        // older columns that touch it in time and in the texture: one call
+    while (j > 0 && frames[j - 1].ring === frames[j].ring - 1 && half(frames[j - 1]) === h &&
+           frames[j].s - frames[j - 1].s === 2 * h && frames[j - 1].s + h >= sMin) j--;
+    const xa = X(frames[j].s - h);
+    ctx.drawImage(ring, frames[j].ring, 0, i - j + 1, N, xa, y0, X(f.s + h) - xa + 0.5, ph);   // +0.5: no seams
+    i = j;
+  }
+  for (const g of gaps) {                             // audio with no column: hatched, "no data"
+    const a = X(g.fromS), b = X(Math.min(g.toS, now));
+    if (b <= Math.max(a, x0) || a > x1) continue;
+    ctx.fillStyle = '#141414'; ctx.fillRect(a, y0, b - a, ph);
+    ctx.strokeStyle = '#3a3a3a';
+    ctx.save(); ctx.beginPath(); ctx.rect(a, y0, b - a, ph); ctx.clip();
+    for (let x = a - ph; x < b; x += 6) { ctx.beginPath(); ctx.moveTo(x, y1); ctx.lineTo(x + ph, y0); ctx.stroke(); }
+    ctx.restore();
+  }
+  for (let i = frames.length - 1; i >= 0 && frames[i].s + half(frames[i]) >= sMin; i--) {   // time ruler marks
+    const m = frames[i].tm;
+    if (!m || m.s > now) continue;
+    ctx.fillStyle = m.major ? '#ffffff80' : '#ffffff30';
+    ctx.fillRect(Math.round(X(m.s)), y0, m.major ? 2 : 1, ph);
+  }
+  ctx.font = `600 16px ${FONT}`;
+  let limitX = Infinity;                              // newest label wins; an older one that would overlap is skipped
+  for (const b of [...bounds].reverse()) {            // configuration changes, newest first
+    if (b.s === null || b.s < sMin || b.s > now) continue;
+    const x = X(b.s - b.cfg.hop * b.cfg.every / 2), label = `${presetText(b.cfg).toLowerCase()}${b.cfg.n} · ${b.cfg.bank ? 'bank' : 'STFT'} · colour = ${b.cfg.hue === 'rate' ? 'sweep' : 'L–R phase'}`;
+    ctx.strokeStyle = '#ffffffaa'; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.stroke(); ctx.setLineDash([]);
+    const w = ctx.measureText(label).width + 8;
+    if (x + w + 6 > limitX) continue;
+    ctx.fillStyle = '#000c'; ctx.fillRect(x + 3, y0 + 3, w, 24);
+    ctx.fillStyle = '#fff'; ctx.fillText(label, x + 7, y0 + 21);
+    limitX = x;
+  }
+  ctx.restore();
+  // axes: f / kHz (LED centres), t / s with t = 0 now
+  ctx.fillStyle = '#a6a6a6'; ctx.strokeStyle = '#444'; ctx.font = `16px ${FONT}`;
+  const fl = c.ledHz[0], fh = c.ledHz[N - 1], pitch = (fh - fl) / (N - 1);
+  const Y = f => y1 - ph * (f - fl + pitch / 2) / (fh - fl + pitch);
+  const df = niceStep((fh - fl) / 6);
+  ctx.textAlign = 'right';
+  for (let f = Math.ceil(fl / df) * df; f <= fh + 1e-6; f += df) {
+    const y = Y(f); ctx.beginPath(); ctx.moveTo(x0 - 4, y); ctx.lineTo(x0, y); ctx.stroke();
+    ctx.fillText(+(f / 1000).toFixed(2), x0 - 8, y + 5);
+  }
+  ctx.textAlign = 'center';
+  const dt = {2: 0.5, 5: 1, 10: 2, 20: 5, 50: 10}[win];
+  for (let t = -win; t <= 1e-9; t += dt) {
+    const x = x1 + pw * t / win; ctx.beginPath(); ctx.moveTo(x, y1); ctx.lineTo(x, y1 + 4); ctx.stroke();
+    ctx.fillText(Math.abs(t) < 1e-9 ? '0' : `−${+(-t).toFixed(1)}`, x, y1 + 22);
+  }
+  ctx.fillText('t / s', x0 + pw / 2, H - 7);
+  ctx.save(); ctx.translate(20, y0 + ph / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('f / kHz', 0, 0); ctx.restore();
+  ctx.strokeStyle = '#262626'; ctx.strokeRect(x0 + .5, y0 + .5, pw - 1, ph - 1);
+  readout(sMin + (mouse ? (mouse.x - x0) / pw : 0) * win * c.fs, now, y0, y1);
+}
+
+function readout(s, now, y0, y1) {                    // s: audio sample under the cursor
+  if (!mouse) return;
+  const f = frames.find(f => f.s <= now && Math.abs(f.s - s) <= half(f));
+  if (!f || mouse.y < y0 || mouse.y > y1) { $('readout').textContent = 'No column here.'; return; }
+  const c = f.cfg, m = Math.min(N - 1, Math.floor(N * (y1 - mouse.y) / (y1 - y0)));
+  const db = f.db[m], ph = f.ph[m], k = f.k[m];
+  const lines = [`t = ${((f.s - now) / c.fs).toFixed(2)} s · LED ${m} · ${c.ledHz[m].toFixed(0)} Hz`,
+                 `level ${db == null ? 'below floor' : db + ' dBFS'}`];
+  if (f.tm) lines.push(`${f.tm.major ? 'major' : 'minor'} ruler mark at t = ${((f.tm.s - now) / c.fs).toFixed(2)} s`);
+  if (f.ind) lines.push('preset indicator (white bars)');
+  else if (c.hue === 'rate') lines.push(`best chirplet ${k > 0 ? '+' : ''}${k}·κ₀ = ${(k * c.kappa0 / 1000).toFixed(1)} kHz/s`);
+  else lines.push(`L–R phase ${ph == null ? '— (no bearing)' : (ph > 0 ? '+' : '') + ph + '°'}`);
+  $('readout').textContent = lines.join('\n');
+}
+
+// ---------------------------------------------------------------- long exposure (traditional SWIM)
+const expo = $('expo'), ectx = expo.getContext('2d', {willReadFrequently: true});
+const video = document.createElement('video'); video.muted = true; video.playsInline = true;
+let acc = null, expoImg = null, camRequest = 0;
+const expoClock = VSExposure.makeClock();             // real elapsed time between exposure frames
+async function startCamera() {
+  const id = ++camRequest;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({video: {width: {ideal: 960}, height: {ideal: 540}}, audio: false});
+    if (id !== camRequest || !inExpo()) { stream.getTracks().forEach(t => t.stop()); return; }   // view left while asking
+    video.srcObject = stream;
+    await video.play();
+    $('camera').disabled = true; $('msg').textContent = '';
+  } catch (e) { $('msg').textContent = `No camera: ${e.message}`; }
+}
+function stepExposure() {
+  const w = video.videoWidth, h = video.videoHeight;
+  if (!w || video.readyState < 2) return;
+  if (expo.width !== w || expo.height !== h || !acc) {
+    expo.width = w; expo.height = h; acc = new Float32Array(w * h * 4); expoImg = ectx.createImageData(w, h);
+  }
+  const dt = expoClock.tick(performance.now());       // real elapsed time: a late or hidden frame still fades
+  ectx.drawImage(video, 0, 0, w, h);
+  VSExposure.accumulate(acc, ectx.getImageData(0, 0, w, h).data, VSExposure.decayFor(dt, span()), +$('thr').value);
+  expoImg.data.set(acc);
+  ectx.putImageData(expoImg, 0, 0);
+}
+function stopCamera() {                                  // release the camera (its light goes off)
+  camRequest++;                                           // a request still waiting for permission is dropped
+  if (video.srcObject) { video.srcObject.getTracks().forEach(t => t.stop()); video.srcObject = null; }
+  $('camera').disabled = false; expoClock.reset();
+}
+addEventListener('pagehide', stopCamera);
+$('camera').onclick = startCamera;
+$('expoReset').onclick = () => { if (acc) acc.fill(0); };
+$('expoSave').onclick = () => expo.toBlob(b => download(b, 'swim_exposure', 'png'));
+
+// ---------------------------------------------------------------- frame loop
+const inExpo = () => $('view').value === 'expo';
+function draw() {
+  requestAnimationFrame(draw);
+  if (inExpo()) stepExposure(); else drawTime();
+  $('stat').textContent = `${decoder.frames} columns`;
+  $('drops').textContent = decoder.missingS > 0
+    ? `no data for ${decoder.missingS.toFixed(2)} s` + (decoder.dropped ? ` (${decoder.dropped} columns lost in transit)` : '')
+    : 'nothing missing';
+  let rate = '';
+  if (source === 'live' && liveTimes.length > 5)
+    rate = `${(1000 * (liveTimes.length - 1) / (liveTimes[liveTimes.length - 1] - liveTimes[0])).toFixed(0)} columns/s`;
+  else if (replayLines) rate = paused ? 'paused' : replayIdx >= replayLines.length ? 'replay finished' : `replaying at ${replaySpeed}×`;
+  $('rate').textContent = rate + (recordOn ? ` · recording ${recordLines.length} lines` : '');
+}
+requestAnimationFrame(draw);
+setInterval(() => { if (replayLines && !paused) stepReplay(); }, 15);   // replay keeps pace even when not drawing
+$('view').onchange = () => {
+  document.body.classList.toggle('expo', inExpo());
+  if (inExpo()) { if (!video.srcObject) startCamera(); } else stopCamera();
+};
+$('span').onchange = () => sendEvery();
+
+// ---------------------------------------------------------------- source label
+function setSource(kind, detail) {
+  source = kind;
+  $('badge').className = 'badge ' + kind;
+  $('badge').textContent = {none: 'NO SOURCE', live: 'LIVE · WAND', rec: 'RECORDED RUN', syn: 'SYNTHETIC · NOT A RECORDING'}[kind];
+  $('srcdetail').textContent = detail || '';
+}
+function download(blob, stem, ext) {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${stem}_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${ext}`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+// ---------------------------------------------------------------- replay
+async function loadReplay(text, name) {
+  await stopLive();                                       // live input fully stopped before replay starts
+  replayLines = text.split(/\r?\n/);
+  replayS = replayLines.map(l => {                        // column times, parsed once (any key order)
+    try { const o = JSON.parse(l); return o && o.t === 'f' && Number.isFinite(o.s) ? o.s : null; } catch (e) { return null; }
+  });
+  setSource(replayLines.some(l => l.includes('"src":"synthetic"')) ? 'syn' : 'rec', name);
+  restartReplay();
+  $('pause').disabled = $('restart').disabled = false;
+}
+function restartReplay() {
+  if (!replayLines) return;
+  clearHistory();
+  replayT0 = replayS.find(v => v !== null) ?? 0;
+  replayIdx = 0; paused = false; $('pause').textContent = 'Pause';
+  replayClock = replayT0 - 1; replayStartMs = performance.now();
+}
+function stepReplay() {
+  // The playhead follows wall-clock time at the recording's own pace (device clock).
+  replayClock = replayT0 + (performance.now() - replayStartMs) / 1000 * (cfg ? cfg.fs : 44100) * replaySpeed;
+  for (; replayIdx < replayLines.length; replayIdx++) {
+    const sv = replayS[replayIdx];
+    if (sv !== null && sv > replayClock) return;        // next column lies in the future
+    handleLine(replayLines[replayIdx], false);
+  }
+  const f = frames[frames.length - 1];                  // finished: hold the last view
+  if (f) replayClock = Math.min(replayClock, f.s + half(f));
+}
+$('file').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  loadReplay(await f.text(), f.name); e.target.value = '';
+});
+$('pause').onclick = () => {
+  paused = !paused; $('pause').textContent = paused ? 'Play' : 'Pause';
+  if (paused) pausedAtMs = performance.now(); else replayStartMs += performance.now() - pausedAtMs;
+};
+$('restart').onclick = restartReplay;
+const qp = new URLSearchParams(location.search).get('replay');   // ?replay=<file> when served over http
+if (qp) fetch(qp, {cache: 'no-store'}).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })
+  .then(t => loadReplay(t, qp)).catch(e => { $('msg').textContent = `Could not load ${qp}: ${e.message}`; });
+
+// ---------------------------------------------------------------- live (Web Serial)
+if (!('serial' in navigator)) {
+  $('connect').disabled = true;
+  $('connect').title = 'Live mode needs Chrome or Edge (Web Serial). Replay works in any browser.';
+}
+// Commands go out one at a time: a second click waits for the first write instead of
+// failing on a locked writer, so every settings line reaches the wand exactly once, whole.
+let sendQ = Promise.resolve();
+function sendCmd(c) {
+  const job = sendQ.then(async () => {
+    if (!port || !port.writable) return;
+    const w = port.writable.getWriter();
+    try { await w.write(new TextEncoder().encode(c)); } finally { w.releaseLock(); }
+  });
+  sendQ = job.catch(() => {});
+  return job;
+}
+let loopDone = Promise.resolve();                         // resolves when the read loop has closed the port
+const sendEvery = () => sendCmd(String(EVERY_FOR_WINDOW[span()]));   // match the column rate to the window
+async function connect() {
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({baudRate: 115200});
+    try { await port.setSignals({dataTerminalReady: true}); } catch (e) {}   // the Teensy sends only while DTR is set
+  } catch (e) { $('msg').textContent = `Not connected: ${e.message}`; port = null; return; }
+  replayLines = null; $('pause').disabled = $('restart').disabled = true;
+  clearHistory(); recordLines = []; recordedFrames = 0; liveTimes = [];
+  setSource('live', 'Teensy USB serial');
+  $('connect').disabled = true; $('disconnect').disabled = $('record').disabled = false; $('msg').textContent = '';
+  panel.connected(); checkSettings();
+  await sendEvery(); await sendCmd('v');                  // column rate, then stream on
+  loopDone = readLoop();
+}
+// The read loop owns the port: it ends when the cable is pulled or Disconnect cancels
+// the reader, then closes the port and resets the buttons. The wand is never waited on.
+async function readLoop() {
+  const dec = new TextDecoderStream(), piped = port.readable.pipeTo(dec.writable).catch(() => {});
+  reader = dec.readable.getReader();
+  let buf = '';
+  try {
+    for (;;) {
+      const {value, done} = await reader.read();
+      if (done) break;
+      buf += value;
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) { handleLine(buf.slice(0, i), true); buf = buf.slice(i + 1); }
+      if (buf.length > 20000) buf = '';                   // a line never gets this long: resync
+    }
+  } catch (e) { $('msg').textContent = `Connection lost: ${e.message}`; }
+  await piped;
+  try { await port.close(); } catch (e) {}
+  port = reader = null;
+  $('connect').disabled = !('serial' in navigator); $('disconnect').disabled = true;
+  panel.disconnected(); checkSettings();
+  if (source === 'live') $('srcdetail').textContent = 'Disconnected (the trace stays until you connect or open a file)';
+  recordOn = false; $('record').textContent = 'Record'; $('record').classList.remove('on'); $('record').disabled = true;
+  $('save').disabled = !hasColumns();
+}
+async function stopLive() {
+  if (!port) return;
+  try { await sendCmd('x'); } catch (e) {}                // stream off; the wand keeps measuring either way
+  try { if (reader) await reader.cancel(); } catch (e) {} // readLoop then closes the port
+  await loopDone;                                         // nothing from the wand arrives after this
+}
+$('connect').onclick = connect;
+$('disconnect').onclick = stopLive;
+$('record').onclick = () => {
+  recordOn = !recordOn;
+  if (recordOn) {
+    recordLines = [JSON.stringify({t: 'capture', origin: 'live', saved: new Date().toISOString()})]; recordedFrames = 0;
+    if (cfg) recordLines.push(JSON.stringify(cfg, (k, v) => ['id', 'lut', 'markRgb'].includes(k) ? undefined : v));
+  }
+  $('record').textContent = recordOn ? 'Stop recording' : 'Record';
+  $('record').classList.toggle('on', recordOn);
+  $('save').disabled = recordOn || !hasColumns();
+};
+// A capture needs at least one column the decoder accepted (SWIM mode sends none yet).
+const hasColumns = () => recordedFrames > 0;
+$('save').onclick = () => download(new Blob([recordLines.join('\n') + '\n'], {type: 'application/json'}), 'virtualswim', 'jsonl');
+</script>
+</body>
+</html>

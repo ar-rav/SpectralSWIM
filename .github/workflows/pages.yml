@@ -1,0 +1,46 @@
+# Publishes the landing page (index.html, swim.gif) and virtualswim/ to GitHub Pages after the PC tests pass.
+# Enable once: Settings > Pages > Source: GitHub Actions.
+name: virtualSWIM
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install numpy matplotlib
+      - name: C++ tests
+        run: cd host && g++ -O2 -std=c++17 -I../spectral_swim host_sim.cpp -o host_sim && ./host_sim test
+      - name: Viewer tests
+        run: node virtualswim/test_viewer.js
+      - name: Python tests
+        run: python3 host/test_logs.py
+      - name: Fixture unchanged
+        run: |
+          cd host && g++ -O2 -std=c++17 -I../spectral_swim make_fixture.cpp -o make_fixture
+          ./make_fixture > ../virtualswim/fixture_synthetic.jsonl && git diff --exit-code ../virtualswim/fixture_synthetic.jsonl
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir _site && cp -r index.html swim.gif virtualswim _site/
+      - uses: actions/upload-pages-artifact@v3
+        with: {path: _site}
+      - id: deployment
+        uses: actions/deploy-pages@v4

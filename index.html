@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SpectralSWIM</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preload" href="virtualswim/fonts/NotoSans-subset.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+/* Same look as virtualSWIM (virtualswim/style.css): pitch black, large text, bundled Noto Sans. */
+@font-face { font-family: "Noto Sans"; src: url("virtualswim/fonts/NotoSans-subset.woff2") format("woff2");
+  font-weight: 400 700; font-display: swap; }
+:root { --bg: #000; --raise: #141414; --hover: #222; --line: #262626; --text: #f2f2f2; --dim: #a6a6a6;
+  --accent: #5cb8ff; --font: "Noto Sans", sans-serif; --radius: 8px; font-size: 19px; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 1rem/1.5 var(--font);
+  -webkit-font-smoothing: antialiased; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; padding: .8rem 1.2rem; border-bottom: 1px solid var(--line); }
+h1 { margin: 0; font-size: 1.35rem; font-weight: 700; letter-spacing: -.01em; }
+main { max-width: 62rem; margin: 0 auto; padding: 1.6rem 1.2rem 3rem; }
+p { margin: 0 0 1rem; max-width: 46rem; }
+.dim { color: var(--dim); }
+a { color: var(--accent); }
+figure { margin: 1.6rem 0; }
+figure img { display: block; width: auto; max-width: 100%; height: auto; max-height: 62vh; margin: 0 auto; border: 1px solid var(--line); border-radius: var(--radius); }
+figcaption { margin-top: .5rem; color: var(--dim); font-size: .85rem; }
+.actions { display: flex; flex-wrap: wrap; gap: .6rem; margin: 1.6rem 0; }
+.btn { height: 2.6rem; padding: 0 1rem; border-radius: var(--radius); background: var(--raise);
+  color: var(--text); border: 1px solid var(--line); font: 500 .95rem var(--font); text-decoration: none;
+  display: inline-flex; align-items: center; transition: background .15s, border-color .15s; }
+.btn:hover { background: var(--hover); border-color: #444; }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn.primary { border-color: var(--accent); color: var(--accent); }
+</style>
+</head>
+<body>
+<header><h1>SpectralSWIM</h1><a class="btn primary" href="virtualswim/index.html">Open virtualSWIM</a></header>
+<main>
+  <p>A <a href="https://wearcam.org/swim/">Sequential Wave Imprinting Machine</a> (SWIM), first
+  built by Steve Mann in 1974, is a string of lights waved through the air, that imprints a wave 
+  through persistence of vision. Each light shows how a wave lines up with a reference, so a long-exposure 
+  photo of the lights draws the wave representative of its real position in space.</p>
+  <figure>
+    <img src="swim.gif" width="1152" height="648"
+         alt="Animation: a speaker plays 1 kHz while a wand with a microphone moves away from it. The LED rises when the microphone signal lines up with the speaker reference and falls when they oppose, tracing the sound wave along the scan distance.">
+    <figcaption>How SWIM works (animated illustration, not measured data).</figcaption>
+  </figure>
+  <p>SpectralSWIM is our wand of 36 LEDs that does this for sound. In traditional SWIM mode it compares each
+  mic with a reference tone made inside the wand (no wire from the speaker), so a steady tone at that pitch
+  draws its wave. In spectrum mode it shows the pitches around it, keeps sweeping sounds sharp and
+  colours each pitch by the direction it comes from.</p>
+  <p><strong>virtualSWIM</strong> shows the spectrum mode in a browser: live from the wand over USB
+  (Chrome or Edge), or from a recording.</p>
+  <div class="actions">
+    <a class="btn primary" href="virtualswim/index.html">Open virtualSWIM</a>
+    <a class="btn" href="virtualswim/index.html?replay=fixture_synthetic.jsonl">Try synthetic data</a>
+  </div>
+  <p class="dim">Mersivity Symposium, University of Toronto, Fall 2026.</p>
+</main>
+</body>
+</html>

@@ -22,12 +22,10 @@ without breaking it.
   - Write **synthetic** for synthetic data (the viewer already labels its fixture).
   - Write "not yet tested on the wand" for code that has only been compiled.
 - **Two hardware builds exist; never mix their numbers.**
-  - Earlier (Dec 2): mics **across** the stick, 4.5–5 cm apart. Every measured result is from
-    this build.
+  - Earlier (Dec 2): mics **across** the stick, 4.5–5 cm apart. The reported sweep-gain and five-angle results come from this build.
   - Current (Dec 7): mics **along** the stick, on the LED line, 35 mm apart. L is the upper mic
     (at the foot of the LED strip), R the lower one (on the electronics plate). It has only short
-    quiet checks, and its mic leads were resoldered on Dec 9 (L was intermittent), so no stereo
-    result yet.
+    quiet checks, and its mic leads were resoldered on Dec 9 (L was intermittent), and live SWIM traces were checked. Phase accuracy at known angles remains unmeasured.
 - **The slides belong to the team.** They are a Google Slides deck, not in this repo. Don't
   edit them.
 - **Use open sources only.** That means open fonts (Noto Sans, SIL OFL, bundled), no CDNs and
@@ -75,7 +73,7 @@ without breaking it.
   | Command | Effect |
   |---|---|
   | `?` | status |
-  | `s<centre> <span> <N> <bank> <d\|r> <tick> <ruler s> <major>` + newline, optionally followed by ` <s\|w> <L ref Hz> <R ref Hz> <L scale dB> <R scale dB>` | apply and resend `cfg`. The extended form is not saved (`S` saves). The eight-field form (older pages, terminal recovery) means the spectrum, takes the *saved* SWIM fields, saves to EEPROM first and ends any unsaved trial. Restarts follow `sconfig::sameAnalysis`: the mode, the window and the active mode's own fields (band and bank in spectrum, references in SWIM; both references retune at one sample and share one phase when equal, `sdsp::retune`); the decoder's audio continuity uses the same rule. The inactive mode's fields and SWIM scales are display-only (in SWIM a band edit reconfigures the idle analyzer for `cfg`). Restarts happen on audio after any save; colour/ticks/ruler apply at the next column start without a restart (unless the save lost audio). A refused or overlong line changes nothing and sends a JSON `note`. |
+  | `s<centre> <span> <N> <bank> <d\|r> <tick> <ruler s> <major>` optionally followed by ` <s\|w> <L ref Hz> <R ref Hz> <L scale dB> <R scale dB>`, then newline | apply and resend `cfg`. The extended form is not saved (`S` saves). The eight-field form (terminal recovery) means the spectrum, takes the *saved* SWIM fields, saves to EEPROM first and ends any unsaved trial. Restarts follow `sconfig::sameAnalysis`: the mode, the window and the active mode's own fields (band and bank in spectrum, references in SWIM; both references retune at one sample and share one phase when equal, `sdsp::retune`); the decoder's audio continuity uses the same rule. The inactive mode's fields and SWIM scales are display-only (in SWIM a band edit reconfigures the idle analyzer for `cfg`). Restarts happen on audio after any save; colour/ticks/ruler apply at the next column start without a restart (unless the save lost audio). A refused or overlong line changes nothing and sends a JSON `note`. |
   | `S` / `R` | save the live settings to EEPROM (writes only what changed) / go back to the saved ones; both resend `cfg` with `saved` |
   | `l` | CSV log on/off |
   | `v` / `x` | stream on / off |
@@ -177,17 +175,18 @@ Edge (Web Serial) and the wand on USB.
   no new missing blocks. `R` returned to the saved spectrum without an EEPROM write, and bands
   showed again. Repeated on the next image (audio ring moved into `sstream::Ring`): both dots
   and the counters as before, and a spectrum frame log with the phone at the top then bottom
-  mic read +71 to +90° then −30 to −34°, so L and R keep their order. Not checked: the viewer's
+  mic read +71 to +90° then −30 to −34°, so L and R keep their order. With SWIM columns in the
+  stream (image `769267ff…`): 172.4 columns/s at N = 512, one hop apart, none lost in SWIM, whole
+  frame at most 356 µs, 0 overruns; in live Chrome the traces held a height with the wand still
+  and swung when it moved. Not checked: the viewer's
   panel live, Save across a power-off, a measured wavelength.
 
 **Not yet tested on the wand** (added Dec 7, PC-tested only):
-- SWIM in the viewer (no stream records, replay or frame log in SWIM yet), and the viewer's
-  Apply / Save / Revert buttons (the serial `s`, `R` path was used on the wand, Dec 9);
+- SWIM record and replay from the wand (no frame log in SWIM yet), and the viewer's
+  Apply / Save / Revert buttons on hardware (mode-menu visibility and commands were also checked with a simulated serial port; the serial `s`, `R` path was used on the wand, Dec 9);
 - bearing at known angles on the current build (the Dec 9 direction check was three positions);
 - EEPROM across a full power-off;
 - the dimmer ruler pattern (Arnav found the first one too bright);
-- the viewer's settings panel in live Chrome Web Serial, including its view-only mode for
-  the preset firmware;
 - the deferred rate change and the overrun jump with `dropHold` (no overrun happened);
 - audio-time gap drawing and `cfg` validation in the viewer;
 - a real camera in long-exposure mode;

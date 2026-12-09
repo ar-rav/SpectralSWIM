@@ -1,10 +1,9 @@
 # SpectralSWIM
 
 **A SWIM that listens.** SpectralSWIM is a stick of 36 LEDs that shows the spectrum of any
-sound around it. It keeps sweeping sounds sharp and colours each pitch by the direction the
-sound comes from. A browser viewer, **virtualSWIM**, shows the same picture on a laptop.
+sound around it. It keeps sweeping sounds sharp and colours each pitch by the phase difference between the microphones, a cue to direction. A browser viewer, **virtualSWIM**, shows the same picture on a laptop.
 
-See Github Pages link [https://ar-rav.github.io/SpectralSWIM/] for VirtualSWIM.
+[Open virtualSWIM](https://ar-rav.github.io/SpectralSWIM/virtualswim/) · [Try the synthetic demo](https://ar-rav.github.io/SpectralSWIM/virtualswim/?replay=fixture_synthetic.jsonl)
 
 University of Toronto, Fall 2026.
 Team: Arnav Ravi, Marius Frouin, Audita Ahmed, Gabriel Portron.
@@ -37,7 +36,7 @@ birds. We also wanted it to show where each sound comes from.
    |---|---|
    | position | pitch: 0.5–3.5 kHz, 85.7 Hz per LED (the band is a setting) |
    | brightness | level: full at −12 dBFS, first light near −48 dBFS |
-   | colour | the phase between the two mics, which gives the direction (cyan = side-on). It can show sweep rate instead. White means only one mic hears the sound. |
+   | colour | the phase between the two mics, a direction cue (cyan = near-zero phase). It can show sweep rate instead. White means only one mic hears the sound. |
 
    A bank of five Mann–Haykin *chirplets* slides along with sweeping sounds, so they stay
    sharp. It costs three FFTs per microphone.
@@ -58,14 +57,14 @@ birds. We also wanted it to show where each sound comes from.
 ## What it achieves
 Every measured number below comes from the **earlier build** (2 Dec 2026), which had the mics
 **across** the stick, 4.5–5 cm apart. The current build (7 Dec) has them **along** the stick,
-35 mm apart, and has not been measured acoustically.
+35 mm apart, and has had quiet tone and live-viewer checks. Its phase accuracy at known angles remains unmeasured.
 
 | Claim | Result |
 |---|---|
-| Real time on a Teensy 4.0 | Bank, N = 1024: the analysis takes 1.40 ms of each 11.61 ms hop (12 %), at 86 frames/s, with no overruns. The whole-frame time is now reported by `?` but not yet measured. Runs from a power bank. |
-| Chirplets keep sweeps bright | At 20 kHz/s: +1.76 dB over the plain STFT at 30 cm and +2.34 dB at 10 cm. Theory is +3.26 dB; simulation matches theory within 0.02 dB. |
+| Real time on a Teensy 4.0 | Bank, N = 1024: the analysis takes 1.40 ms of each 11.61 ms hop (12 %), at 86 frames/s, with no overruns. The `?` command also reports whole-frame time. Runs from a power bank. |
+| Chirplets raise the spectral peak on sweeps | At 20 kHz/s: +1.76 dB over the plain STFT at 30 cm and +2.34 dB at 10 cm. Theory is +3.26 dB; simulation matches theory within 0.02 dB. |
 | Steady tones stay sharp | Gain on a steady tone: 0.00 dB. A 2 kHz tone lights the same LEDs with the bank on or off. |
-| Colour follows direction | At 2 kHz the phase swung 183° across five source angles, against 189–210° predicted. RMS error is 31° with the 90° reading used as zero, and 14° with a fitted spacing of 4.0 cm. |
+| Colour follows direction | At 2 kHz the phase swung 183° across five source angles, against 189–210° predicted. RMS phase residual is 31° with the 90° reading used as zero, and 14° with a fitted spacing of 4.0 cm. |
 | virtualSWIM | Decoder, fixture and exposure maths pass their tests. On the wand: 87 / 43 / 21.7 / 10.7 columns/s at 1 / 2 / 4 / 8 frames per column. |
 
 **Simulation** (same code, synthetic triangle sweeps, N = 1024): bank gain over the STFT.
@@ -139,11 +138,11 @@ the wand on USB: press **Connect wand**.
 arduino-cli compile --fqbn teensy:avr:teensy40 spectral_swim
 ```
 
-**Tests.** All of these run on a PC.
+**Tests.** Use a C++17 compiler, Node.js and Python 3 with NumPy. The optional plots also use Matplotlib.
 
 The DSP, stream and theory tests use the real firmware headers:
 ```bash
-cd host && g++ -O2 -std=c++17 -I../spectral_swim host_sim.cpp -o host_sim && ./host_sim test
+g++ -O2 -std=c++17 -Ispectral_swim host/host_sim.cpp -o host/host_sim && host/host_sim test
 ```
 The viewer decoder, fixture and exposure tests:
 ```bash
@@ -161,7 +160,7 @@ python3 host/make_test_wavs.py
 
 ## Using the wand
 **Settings.** The presets and the D4 button are gone. Set the wand from virtualSWIM's
-**Wand settings** panel and press **Apply**: the wand uses them at once. Press **Save on
+**Wand settings** panel. Choose chirplet bank, plain STFT or traditional SWIM from **Mode** to see that analysis’s controls. Press **Apply**: the wand uses them at once. Press **Save on
 wand** to keep them in EEPROM, so they survive a power cycle and need no reflash; **Revert**
 discards unsaved changes, so trial values (a reference trim) cost no EEPROM write. The panel
 says when the wand runs unsaved settings. Type any value; the lists suggest 1-2-5 steps. The
@@ -178,7 +177,7 @@ wand refuses only what cannot work or is unsafe, and echoes what it applied.
 | Major every | every k-th ruler mark runs the whole strip (as faint as a tick); 0 = none | 5 |
 | Mode | spectrum, or traditional SWIM (below) | spectrum |
 | SWIM L ref / R ref / Hz | each mic's reference, to 1 mHz; 0 = that dot off | 2000, 0 |
-| SWIM L scale / R scale / dB | in-phase level (dB re a full-scale sine) that reaches the end of the strip | −30, −30 |
+| SWIM L scale, R scale / dB | in-phase level (dB re a full-scale sine) that reaches the end of the strip | −30, −30 |
 
 The ruler marks time on the wand itself, so a long exposure carries a time scale and no
 longer depends on how fast the wand was swept. Its 0.35 s floor keeps it under three flashes
@@ -195,8 +194,9 @@ phone or laptop speaker) to draw the wave in a long exposure. The source's clock
 wand's, so a still dot may slowly turn. The wand powers up in the last mode saved. A dot's
 position depends on level as well as phase, so two dots meeting is not a phase match. When
 L and R share a reference they share one reference phase, whichever was switched on first,
-so equal mic signals put both dots on the same LED. For
-now virtualSWIM only sets this mode: the plot shows no SWIM data yet, and there is no frame log.
+so equal mic signals put both dots on the same LED. virtualSWIM sets this mode and plots its dots, height = in-phase part (observed on the wand,
+Dec 9: with a quiet 2 kHz tone the live traces held a height while the wand was still and swung
+when it moved; record and replay of SWIM not yet tried on the wand). There is no frame log in SWIM.
 
 To restore the spectrum defaults from a terminal (close the viewer first):
 ```bash
@@ -211,7 +211,9 @@ saved. `R` (`printf R > /dev/ttyACM0`) only discards unsaved changes.
 |---|---|
 | `?` | status: levels, clipping, geometry, timing |
 | `s<centre> <span> <N> <bank 0/1> <d\|r> <tick> <ruler s> <major every>` + newline | settings, stored in EEPROM (`spectral_config.h`) |
-| `l` | CSV frame log on or off, for the `host/` scripts |
+| Extended `s…` line (the viewer adds mode, L/R references and scales) | Apply temporary settings |
+| `S` / `R` | Save the live settings / revert to the saved settings |
+| `l` | Spectrum CSV frame log on or off, for the `host/` scripts |
 | `v` / `x` | virtualSWIM stream on / off |
 | `1`–`9` | analysis frames per streamed column |
 

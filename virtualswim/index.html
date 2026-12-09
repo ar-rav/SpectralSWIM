@@ -70,13 +70,14 @@
     <section>
       <h2>Wand settings</h2>
       <div class="settings" title="Type any value; the lists suggest 1-2-5 steps">
-        <label>Mode <select id="sMode"><option value="s">spectrum</option><option value="w">traditional SWIM</option></select></label>
+        <label>Mode <select id="sMode" title="What the wand shows. Only this mode's settings are listed below; the others keep their values">
+          <option value="bank">spectrum · chirplet bank</option><option value="stft">spectrum · plain STFT</option>
+          <option value="swim">traditional SWIM</option></select></label>
         <label>Centre / Hz <input id="sCenter" type="number" step="any" list="dlHz"></label>
         <label>Span / Hz <input id="sSpan" type="number" step="any" min="0" list="dlHz"></label>
         <label>Window <select id="sN"><option value="256">256 (6 ms)</option><option value="512">512 (12 ms)</option>
           <option value="1024">1024 (23 ms)</option><option value="2048">2048 (46 ms)</option></select></label>
-        <label>Analysis <select id="sBank"><option value="1">chirplet bank</option><option value="0">plain STFT</option></select></label>
-        <label>Colour <select id="sHue"><option value="d">L–R phase</option><option value="r">sweep rate</option></select></label>
+        <label>Colour <select id="sHue" title="Sweep rate needs the chirplet bank"><option value="d">L–R phase</option><option value="r">sweep rate</option></select></label>
         <label>Ticks / Hz <input id="sMark" type="number" step="any" min="0" list="dlMark" title="0 = off"></label>
         <label>Ruler / s <input id="sRuler" type="number" step="any" min="0" list="dlRuler" title="Dark LEDs blink dim white this often (0 = off, at least 0.35 s)"></label>
         <label>Major every <input id="sMajor" type="number" step="1" min="0" list="dlMajor" title="Every k-th ruler mark is a major one: the whole strip on the wand, a brighter line here (0 = none)"></label>
@@ -87,7 +88,7 @@
       </div>
       <datalist id="dlHz"></datalist><datalist id="dlMark"></datalist><datalist id="dlRuler"></datalist><datalist id="dlMajor"></datalist>
       <div class="group">
-        <button id="sSend" disabled title="The wand applies these at once. Current firmware keeps them only until power-off unless you Save (older firmware saves every send)">Apply</button>
+        <button id="sSend" disabled title="The wand applies these at once. Save on wand keeps them across power-off">Apply</button>
         <button id="sSave" disabled title="Store the wand's live settings in its EEPROM, so it powers up with them">Save on wand</button>
         <button id="sRevert" disabled title="Discard unsaved settings: the wand goes back to its saved ones">Revert</button>
         <button id="sDefaults" title="Fill in the default settings (then Apply)">Defaults</button>
@@ -144,9 +145,10 @@ function handleLine(line, live) {
   for (const ev of decoder.feed(line)) {
     if (live && recordOn && ev.type === 'frame') recordedFrames++;   // what a replay can show
     if (ev.type === 'cfg') {
-      // A new band or a mode switch starts a new history (SWIM sends no columns yet).
-      if (cfg && (!sameAxis(cfg, ev.cfg) || cfg.mode !== ev.cfg.mode)) { frames = []; gaps = []; bounds = []; }
-      const changed = !cfg || ['preset', 'hue', 'bank', 'n', 'markHz', 'flash', 'flashMajor', 'mode'].some(k => cfg[k] !== ev.cfg[k]);
+      // A mode switch, or a new band in spectrum mode, starts a new history (the axes differ).
+      if (cfg && (cfg.mode !== ev.cfg.mode || (ev.cfg.mode !== 'swim' && !sameAxis(cfg, ev.cfg)))) { frames = []; gaps = []; bounds = []; }
+      const changed = !cfg || ['preset', 'hue', 'bank', 'n', 'markHz', 'flash', 'flashMajor', 'mode'].some(k => cfg[k] !== ev.cfg[k]) ||
+                      (ev.cfg.mode === 'swim' && ['ref', 'scaleDb'].some(k => String(cfg[k]) !== String(ev.cfg[k])));
       cfg = ev.cfg;
       if (changed || !bounds.length) bounds.push({s: null, cfg});   // a new column rate alone is no boundary
       setLegend(cfg);
@@ -156,7 +158,10 @@ function handleLine(line, live) {
     } else if (ev.type === 'frame') { addFrame(ev.frame);
     } else if (ev.type === 'note') {
       $('msg').textContent = ev.text;
-      if (live) { panel.refused(); checkSettings(); }       // the wand's only notes are refusals
+      if (live) {
+        if (!decoder.cfg) panel.echo(null);
+        panel.refused(); checkSettings();
+      }
     }
   }
 }
@@ -195,10 +200,12 @@ function setLegend(c) {
       `<div class="swatch"><i style="background:#f00"></i>L mic: red dot</div>
        <div class="swatch"><i style="background:#00f"></i>R mic: blue dot</div>
        <div class="swatch"><i style="background:#f0f"></i>both on one LED</div>
-       <div class="note">A dot's position is the in-phase part, from −full scale (LED 0) to +full scale (LED 35);
-         full scale L ${c.scaleDb[0].toFixed(1)} dB, R ${c.scaleDb[1].toFixed(1)} dB re a full-scale sine.<br>
-         It depends on level as well as phase, so two dots meeting is not a phase match.<br>
-         The wand sends no SWIM data yet: nothing is plotted or recorded. Watch the strip.</div>`;
+       <div class="note">Height is the in-phase part, as on the strip: −1 (LED 0) to +1 (LED 35) times full
+         scale (L ${c.scaleDb[0].toFixed(1)} dB, R ${c.scaleDb[1].toFixed(1)} dB re a full-scale sine).<br>
+         Wand held still: each dot stays at one height, because the wave's pattern depends on position, not time
+         (it may turn slowly: the source's clock is not the wand's).<br>
+         Wand moved toward or away from the source: the dot traces the wave. Long exposure draws it in space.<br>
+         Height depends on level as well as phase, so two dots meeting is not a phase match.</div>`;
     return;
   }
   $('modesub').textContent = `${c.bank ? 'Chirplet bank' : 'Plain STFT (no chirplets)'} · ${c.n}-sample window`;
@@ -224,13 +231,14 @@ function setLegend(c) {
 }
 
 const presetText = c => c.preset ? `Preset ${c.preset} · ` : '';   // 0: settings from virtualSWIM
+const swimLabel = c => `SWIM · ${c.n} · ` + ['L', 'R'].map((m, i) => `${m} ${c.ref[i] > 0 ? +c.ref[i].toFixed(3) + ' Hz' : 'off'}`).join(' · ');
 
 // ---------------------------------------------------------------- wand settings (kept in the wand's EEPROM)
 // The rules and the edit / send / confirm state live in settings.js (tested in Node); this is
 // only the glue to the inputs. The wand echoes what it stored as a cfg line.
 const S125 = (lo, hi) => { const v = []; for (let p = 1; p <= hi; p *= 10) for (const m of [1, 2, 5]) if (m * p >= lo && m * p <= hi) v.push(m * p); return v; };
 const hz = v => v >= 1000 ? `${+(v / 1000).toFixed(4)} kHz` : `${+v.toFixed(1)} Hz`;
-const SET_IDS = {mode: 'sMode', f0: 'sCenter', span: 'sSpan', n: 'sN', bank: 'sBank', hue: 'sHue', mark: 'sMark', ruler: 'sRuler',
+const SET_IDS = {kind: 'sMode', f0: 'sCenter', span: 'sSpan', n: 'sN', hue: 'sHue', mark: 'sMark', ruler: 'sRuler',
                  major: 'sMajor', refL: 'sRefL', refR: 'sRefR', scaleL: 'sScaleL', scaleR: 'sScaleR'};
 const datalist = (id, vals) => { $(id).innerHTML = vals.map(v => `<option value="${v}">`).join(''); };
 datalist('dlHz', S125(100, 10000)); datalist('dlMark', [0, ...S125(50, 2000)]);
@@ -239,9 +247,13 @@ const panel = VSSettings.makePanel();
 function panelSettings() {
   const raw = {};
   for (const [k, id] of Object.entries(SET_IDS)) raw[k] = $(id).value;
-  return VSSettings.canonical(raw);
+  return VSSettings.panelValues(Object.assign(raw, VSSettings.fromKind(raw.kind, keptBank)), panel.wand);
 }
-function fillPanel(v) { for (const [k, id] of Object.entries(SET_IDS)) $(id).value = v[k]; }
+let keptBank = VSSettings.DEFAULTS.bank;              // the spectrum's analysis, kept while SWIM is chosen
+function fillPanel(v) {
+  for (const [k, id] of Object.entries(SET_IDS)) $(id).value = k === 'kind' ? VSSettings.kindOf(v) : v[k];
+  keptBank = Number(v.bank);
+}
 function showSettings(c) {                            // every cfg from the wand; newer unsent edits are kept
   const w = VSSettings.fromCfg(c);
   if (panel.echo(w)) fillPanel(w);
@@ -252,17 +264,25 @@ function showSettings(c) {                            // every cfg from the wand
 const swimImage = (f, n, fs = 44100) => { const d = Math.min(2 * f % fs, fs - 2 * f % fs), s = n / 6 / fs;
                                           return Math.exp(-((2 * Math.PI * d * s) ** 2) / 2); };
 function checkSettings() {
-  const {v, why, typedF0} = panelSettings(), notes = [];
-  const wand = panel.wand;
-  if (v.mode === 'w' && wand && !wand.swim) why.push('this wand\'s firmware has no SWIM mode');
+  const {v, why, typedF0, hidden} = panelSettings(), notes = [];
+  const kind = $('sMode').value, off = VSSettings.disabledOptions(kind);
+  for (const [k, id] of Object.entries(SET_IDS)) {        // only the chosen mode's fields, and only choices that work
+    $(id).closest('label').hidden = !VSSettings.FIELDS[kind].includes(k);
+    for (const o of $(id).options || []) o.disabled = (off[k] || []).includes(o.value);
+  }
+  if (hidden.length) {
+    const fields = hidden.map(key => $(SET_IDS[key]).closest('label').firstChild.textContent.trim());
+    notes.push(`Apply keeps the wand’s current value for unfinished hidden fields (${fields.join(', ')}).`);
+  }
   if (!why.length && v.mode === 'w') {
     const dots = [['L', 'red', v.refL, v.scaleL], ['R', 'blue', v.refR, v.scaleR]].filter(d => d[2] > 0);
     notes.push(dots.length ? dots.map(([m, c, f, d]) => `${m}: ${c} dot at ${f.toFixed(3)} Hz, strip end at ${d.toFixed(1)} dB.`).join(' ')
                            : 'Both references are 0: the strip stays dark.');
     for (const [m, , f] of dots) if (swimImage(f, v.n) > 0.01)
       notes.push(`${m}'s reference is so close to 0 Hz or 22.05 kHz that its own mirror image moves the dot (${(100 * swimImage(f, v.n)).toFixed(0)} %).`);
-    notes.push('The plot shows no SWIM data yet; watch the strip.');
+    notes.push('Band, analysis, colour, ticks and ruler are kept for spectrum mode.');
   } else if (!why.length) {
+    if (v.mode === 's') notes.push('SWIM references and scales are kept for SWIM mode.');
     const lo = v.f0 - v.span / 2, hi = v.f0 + v.span / 2, wrap = cfg && cfg.d ? cfg.c / (2 * cfg.d) : 4900;
     notes.push(`LEDs ${hz(lo)} to ${hz(hi)}, ${(v.span / 35).toFixed(1)} Hz apart.`);
     if (Math.abs(v.f0 - typedF0) > 0.06) notes.push(`Centre becomes ${hz(v.f0)} so the band fits.`);
@@ -276,7 +296,12 @@ function checkSettings() {
   $('sRevert').disabled = !panel.canRevert(!!port);
   $('sState').textContent = panel.status(!!port);
 }
-const onEdit = () => { panel.edit(); checkSettings(); };
+const onEdit = () => {
+  const kind = $('sMode').value;
+  if (kind !== 'swim') keptBank = kind === 'bank' ? 1 : 0;
+  if (kind === 'stft' && $('sHue').value === 'r') $('sHue').value = 'd';   // sweep colour needs the bank
+  panel.edit(); checkSettings();
+};
 for (const id of Object.values(SET_IDS)) $(id).oninput = $(id).onchange = onEdit;
 $('sDefaults').onclick = () => { fillPanel(VSSettings.DEFAULTS); onEdit(); };
 $('sSave').onclick = () => sendCmd('S').catch(e => { $('msg').textContent = `Save not sent: ${e.message}`; });   // echo: "saved":true
@@ -288,7 +313,7 @@ $('sSend').onclick = () => {
   const {v, why} = panelSettings();
   if (why.length || !panel.canSend(!!port)) return;
   panel.send(v); checkSettings();
-  sendCmd(VSSettings.line(v, !!(panel.wand && panel.wand.swim))).catch(e => {
+  sendCmd(VSSettings.line(v)).catch(e => {
     panel.refused(); checkSettings(); $('msg').textContent = `Settings not sent: ${e.message}`;
   });
 };
@@ -359,7 +384,8 @@ function drawTime() {
   let limitX = Infinity;                              // newest label wins; an older one that would overlap is skipped
   for (const b of [...bounds].reverse()) {            // configuration changes, newest first
     if (b.s === null || b.s < sMin || b.s > now) continue;
-    const x = X(b.s - b.cfg.hop * b.cfg.every / 2), label = `${presetText(b.cfg).toLowerCase()}${b.cfg.n} · ${b.cfg.bank ? 'bank' : 'STFT'} · colour = ${b.cfg.hue === 'rate' ? 'sweep' : 'L–R phase'}`;
+    const x = X(b.s - b.cfg.hop * b.cfg.every / 2), label = b.cfg.mode === 'swim' ? swimLabel(b.cfg)
+      : `${presetText(b.cfg).toLowerCase()}${b.cfg.n} · ${b.cfg.bank ? 'bank' : 'STFT'} · colour = ${b.cfg.hue === 'rate' ? 'sweep' : 'L–R phase'}`;
     ctx.strokeStyle = '#ffffffaa'; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.stroke(); ctx.setLineDash([]);
     const w = ctx.measureText(label).width + 8;
     if (x + w + 6 > limitX) continue;
@@ -368,15 +394,24 @@ function drawTime() {
     limitX = x;
   }
   ctx.restore();
-  // axes: f / kHz (LED centres), t / s with t = 0 now
+  // axes: f / kHz (LED centres) or, in SWIM, the in-phase part (-1 at LED 0, +1 at LED 35); t / s with t = 0 now
   ctx.fillStyle = '#a6a6a6'; ctx.strokeStyle = '#444'; ctx.font = `16px ${FONT}`;
-  const fl = c.ledHz[0], fh = c.ledHz[N - 1], pitch = (fh - fl) / (N - 1);
-  const Y = f => y1 - ph * (f - fl + pitch / 2) / (fh - fl + pitch);
-  const df = niceStep((fh - fl) / 6);
+  const swim = c.mode === 'swim', yTicks = [];
+  if (swim) {
+    const Yu = u => y1 - ph * (17.5 * u + 18) / N;   // LED m = 17.5 (1 + u), drawn at its row's centre
+    for (const u of [-1, -0.5, 0, 0.5, 1]) yTicks.push([Yu(u), u > 0 ? `+${u}` : String(u).replace('-', '−')]);
+    ctx.save(); ctx.strokeStyle = '#ffffff30'; ctx.setLineDash([2, 4]);   // zero: where a silent mic's dot sits
+    ctx.beginPath(); ctx.moveTo(x0, Yu(0)); ctx.lineTo(x1, Yu(0)); ctx.stroke(); ctx.restore();
+  } else {
+    const fl = c.ledHz[0], fh = c.ledHz[N - 1], pitch = (fh - fl) / (N - 1);
+    const Y = f => y1 - ph * (f - fl + pitch / 2) / (fh - fl + pitch);
+    const df = niceStep((fh - fl) / 6);
+    for (let f = Math.ceil(fl / df) * df; f <= fh + 1e-6; f += df) yTicks.push([Y(f), String(+(f / 1000).toFixed(2))]);
+  }
   ctx.textAlign = 'right';
-  for (let f = Math.ceil(fl / df) * df; f <= fh + 1e-6; f += df) {
-    const y = Y(f); ctx.beginPath(); ctx.moveTo(x0 - 4, y); ctx.lineTo(x0, y); ctx.stroke();
-    ctx.fillText(+(f / 1000).toFixed(2), x0 - 8, y + 5);
+  for (const [y, t] of yTicks) {
+    ctx.beginPath(); ctx.moveTo(x0 - 4, y); ctx.lineTo(x0, y); ctx.stroke();
+    ctx.fillText(t, x0 - 8, y + 5);
   }
   ctx.textAlign = 'center';
   const dt = {2: 0.5, 5: 1, 10: 2, 20: 5, 50: 10}[win];
@@ -385,7 +420,8 @@ function drawTime() {
     ctx.fillText(Math.abs(t) < 1e-9 ? '0' : `−${+(-t).toFixed(1)}`, x, y1 + 22);
   }
   ctx.fillText('t / s', x0 + pw / 2, H - 7);
-  ctx.save(); ctx.translate(20, y0 + ph / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('f / kHz', 0, 0); ctx.restore();
+  ctx.save(); ctx.translate(20, y0 + ph / 2); ctx.rotate(-Math.PI / 2);
+  ctx.fillText(swim ? 'in-phase / full scale' : 'f / kHz', 0, 0); ctx.restore();
   ctx.strokeStyle = '#262626'; ctx.strokeRect(x0 + .5, y0 + .5, pw - 1, ph - 1);
   readout(sMin + (mouse ? (mouse.x - x0) / pw : 0) * win * c.fs, now, y0, y1);
 }
@@ -395,6 +431,19 @@ function readout(s, now, y0, y1) {                    // s: audio sample under t
   const f = frames.find(f => f.s <= now && Math.abs(f.s - s) <= half(f));
   if (!f || mouse.y < y0 || mouse.y > y1) { $('readout').textContent = 'No column here.'; return; }
   const c = f.cfg, m = Math.min(N - 1, Math.floor(N * (y1 - mouse.y) / (y1 - y0)));
+  if (c.mode === 'swim') {                            // the column's mean lock-in output per mic
+    const u = (m - 17.5) / 17.5, sgn = x => (x >= 0 ? '+' : '−') + Math.abs(x).toFixed(2);
+    const lines = [`t = ${((f.s - now) / c.fs).toFixed(2)} s · LED ${m} · in-phase ${sgn(u)} of full scale`];
+    ['L (red)', 'R (blue)'].forEach((name, ch) => {
+      const z = f.sw && f.sw[ch];
+      if (!z) { lines.push(`${name}: off`); return; }
+      const a = Math.hypot(z[0], z[1]), minus = t => t.replace('-', '−');
+      const lvl = a > 0 ? `${minus((20 * Math.log10(a) + c.scaleDb[ch]).toFixed(1))} dB re full-scale sine` : 'silent';
+      lines.push(`${name}: in-phase ${sgn(z[0])}, quadrature ${sgn(z[1])} · ${lvl} · ${minus((Math.atan2(z[1], z[0]) * 180 / Math.PI).toFixed(0))}° from its reference`);
+    });
+    $('readout').textContent = lines.join('\n');
+    return;
+  }
   const db = f.db[m], ph = f.ph[m], k = f.k[m];
   const lines = [`t = ${((f.s - now) / c.fs).toFixed(2)} s · LED ${m} · ${c.ledHz[m].toFixed(0)} Hz`,
                  `level ${db == null ? 'below floor' : db + ' dBFS'}`];
@@ -542,18 +591,23 @@ function sendCmd(c) {
 let loopDone = Promise.resolve();                         // resolves when the read loop has closed the port
 const sendEvery = () => sendCmd(String(EVERY_FOR_WINDOW[span()]));   // match the column rate to the window
 async function connect() {
+  $('connect').disabled = true;
   try {
     port = await navigator.serial.requestPort();
     await port.open({baudRate: 115200});
     try { await port.setSignals({dataTerminalReady: true}); } catch (e) {}   // the Teensy sends only while DTR is set
-  } catch (e) { $('msg').textContent = `Not connected: ${e.message}`; port = null; return; }
+  } catch (e) { $('msg').textContent = `Not connected: ${e.message}`; port = null; $('connect').disabled = false; return; }
   replayLines = null; $('pause').disabled = $('restart').disabled = true;
   clearHistory(); recordLines = []; recordedFrames = 0; liveTimes = [];
   setSource('live', 'Teensy USB serial');
-  $('connect').disabled = true; $('disconnect').disabled = $('record').disabled = false; $('msg').textContent = '';
+  $('disconnect').disabled = $('record').disabled = false; $('msg').textContent = '';
   panel.connected(); checkSettings();
-  await sendEvery(); await sendCmd('v');                  // column rate, then stream on
   loopDone = readLoop();
+  try { await sendEvery(); await sendCmd('v'); }         // column rate, then stream on
+  catch (e) {
+    await stopLive();
+    $('msg').textContent = `Could not start the stream: ${e.message}`;
+  }
 }
 // The read loop owns the port: it ends when the cable is pulled or Disconnect cancels
 // the reader, then closes the port and resets the buttons. The wand is never waited on.
@@ -598,7 +652,7 @@ $('record').onclick = () => {
   $('record').classList.toggle('on', recordOn);
   $('save').disabled = recordOn || !hasColumns();
 };
-// A capture needs at least one column the decoder accepted (SWIM mode sends none yet).
+// A capture needs at least one column the decoder accepted.
 const hasColumns = () => recordedFrames > 0;
 $('save').onclick = () => download(new Blob([recordLines.join('\n') + '\n'], {type: 'application/json'}), 'virtualswim', 'jsonl');
 </script>

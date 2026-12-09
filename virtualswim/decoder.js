@@ -33,6 +33,8 @@
   // frames are dropped until the next good cfg line (a truncated or foreign capture).
   function validCfg(o) {
     const fin = x => typeof x === 'number' && Number.isFinite(x);
+    const pair = a => Array.isArray(a) && a.length === 2 && a.every(fin);
+    if (o.mode === 'swim' && !(pair(o.ref) && pair(o.scaleDb))) return false;
     return o.v === 1 && fin(o.fs) && o.fs > 0 && Number.isInteger(o.n) && [256, 512, 1024, 2048].includes(o.n) &&
       Number.isInteger(o.hop) && o.hop > 0 && Number.isInteger(o.every ?? 1) && (o.every ?? 1) >= 1 && (o.every ?? 1) <= 9 &&
       Array.isArray(o.ledHz) && o.ledHz.length === NUM_LEDS && o.ledHz.every(fin);
@@ -103,7 +105,9 @@
         ev.push({type: 'frame', frame: {
           q: o.q, s: o.s, t: o.s / this.cfg.fs, preset: o.p, ind: !!o.ind, rgb,
           tm: Array.isArray(o.tm) && o.tm.length === 2 && Number.isFinite(o.tm[0]) ? {s: o.tm[0], major: o.tm[1] === 2} : null,
-          db: o.db || [], ph: o.ph || [], k: o.k || [], cfg: this.cfg}});
+          db: o.db || [], ph: o.ph || [], k: o.k || [], cfg: this.cfg,
+          // SWIM columns: [L, R], each [in-phase, quadrature] / full scale, or null (reference off)
+          sw: Array.isArray(o.sw) && o.sw.length === 2 ? o.sw.map(z => Array.isArray(z) && z.length === 2 && z.every(Number.isFinite) ? z : null) : null}});
       } else if (o.t === 'note') {
         ev.push({type: 'note', text: String(o.text || '')});
       }

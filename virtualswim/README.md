@@ -5,14 +5,12 @@ exposing. virtualSWIM keeps it. It shows the same LED colours on a laptop, with 
 history, numbers per LED and recordings you can replay and share. The XR goal is to send this
 same stream to AR glasses (not built).
 
-**What works:** decoding, the synthetic fixture, the exposure maths and stream rates have been
-checked on the wand. **Still open:** live mode in Chrome against the wand, and a real camera
-(see Checks).
+The host tests cover decoding, the synthetic spectrum fixture and exposure maths. Live SWIM traces were observed in Chrome with the wand. The two modes and remaining hardware checks are described below.
 
 Two ways to show the wand in a browser:
 
 - **Time history** (default): the wand stays still and time moves. Each column is drawn
-  with **the exact colours the wand's LEDs showed**: height is frequency (LED 0, lowest,
+  from the streamed LED colours. In spectrum mode, height is frequency (LED 0, lowest,
   at the bottom), brightness is level, colour is L−R phase or sweep
   rate (a wand setting). The x axis is t / s with t = 0 now and a window of 2, 5, 10, 20 or
   50 s, spaced by the wand's own audio clock, so a busy laptop cannot stretch a chirp.
@@ -34,29 +32,34 @@ python3 -m http.server 8765 --bind 127.0.0.1 --directory virtualswim
 ```
 
 Open `http://localhost:8765/` in **Chrome or Edge**. Everything is local: no internet
-needed. (Opening `index.html` from disk also works for replay; the camera and the
-Connect button need the localhost address.)
+needed. (Opening `index.html` from disk also works for replay; use localhost or the published HTTPS site for the camera and Connect button.)
 
 ## Live from the wand
 1. Plug the wand in by USB and close the Arduino Serial Monitor (one program per port).
 2. **Connect wand** → pick the Teensy's port. The badge turns green, **LIVE · WAND**.
 3. The viewer asks the wand for a column rate that fits the window: every analysis
-   frame (86 columns/s) for 2 and 5 s, every 2nd for 10 s, 4th for 20 s, 8th for 50 s
-   (about 11 columns/s). Each column keeps, per LED, its strongest frame, so a short
+   frame for 2 and 5 s, every 2nd for 10 s, 4th for 20 s, 8th for 50 s. With the default
+   1024-sample window these rates range from about 86 to 11 columns/s. Each column keeps, per LED, its strongest frame, so a short
    call is never skipped. **Disconnect** sends `x`; the wand keeps measuring either way.
-4. **Wand settings** (side panel): centre, span, window, analysis, colour, ticks, time ruler
-   and major marks. Type any value; the lists suggest 1-2-5 steps, and the panel warns about
-   odd choices. **Apply** sends them and the wand uses them at once. **Save on wand** stores
-   the wand's live settings in EEPROM, so they survive power-up; **Revert** goes back to the
-   saved ones. Older firmware (its `cfg` has no `saved`) stores every Apply and has neither
-   button. **Defaults** fills in the defaults (then Apply). The panel says whether it matches
-   the wand, has unapplied edits, is waiting for the wand to confirm, or runs unsaved settings;
-   a new cfg from the wand never overwrites unapplied edits. Apply stays off until the wand's first `cfg` arrives,
-   and for older preset firmware (its `cfg` has no `flash`), which can only be viewed. A dashed
-   line marks the change. Ruler marks appear as faint white lines on the trace, majors brighter.
+4. **Wand settings** (side panel): first the **Mode**: spectrum with the chirplet bank, spectrum
+   with the plain STFT, or traditional SWIM. Only that mode's fields follow. Spectrum: centre,
+   span, window, colour, ticks, time ruler and major marks. Traditional SWIM: window, and each
+   mic's reference and full scale. Valid hidden edits stay in the settings line. If a hidden field
+   is unfinished, Apply keeps its last reported value. Switch back before applying to finish the
+   edit. Invalid visible fields disable Apply. Plain STFT disables sweep colour. The lists
+   suggest values, and you can type your own.
+   **Apply** changes the running settings. **Save on wand** stores the confirmed settings in
+   EEPROM for the next power-up. **Revert** restores the saved settings. **Defaults** fills the
+   panel for editing. Apply becomes available after the first complete live configuration.
+   The status shows pending confirmations and unsaved settings. New edits survive a late echo.
+   A dashed line marks a configuration change. Ruler marks appear as faint white lines on the
+   trace, majors brighter.
 5. **Connect** always starts a fresh trace: the history of an earlier connection is cleared.
-   Switching the wand to traditional SWIM also clears it and shows the SWIM key: the wand
-   sends no SWIM data yet, so nothing is plotted, and a capture without columns cannot be saved.
+   Switching the wand between spectrum and traditional SWIM also clears it, because the height
+   means something else. In SWIM, height is each dot's in-phase part (−1 to +1 of full scale, as on
+   the strip); hover for each mic's in-phase and quadrature parts, level and phase. With the wand
+   still, a dot stays at one height (the source's clock may turn it slowly); moved toward or
+   away from the source, it traces the wave. Record and replay work in both modes.
 
 ## Long exposure
 1. Choose **Long exposure (camera)** and allow the camera. **Window** sets how long a
@@ -92,7 +95,7 @@ analysis frames per column (from the next column on, so nothing is skipped). A `
 `flashMajor` (every k-th mark major), geometry; from the wand also `mode` (`"spectrum"` or `"swim"`),
 `ref` (SWIM references for L and R in Hz, 0 = off), `scaleDb` (SWIM full scales) and `saved` (false: the live
 settings differ from those a power-up loads)) comes first and after each
-change (in SWIM mode, for now, nothing else follows); in spectrum mode, one `{"t":"f",…}` line per column follows: `q` (last frame number; a bigger jump
+change; one `{"t":"f",…}` line per column follows: `q` (last frame number; a bigger jump
 than `every` = columns lost in transit), `s` (audio sample at the column centre; any audio
 time no column covers is drawn hatched as "no data", and the footer totals it),
 `tm` (time ruler: `tm[0]` is the scheduled tick in device audio samples since boot, `tm[1]`
@@ -100,15 +103,18 @@ time no column covers is drawn hatched as "no data", and the footer totals it),
 centre follows the tick by less than one hop, and the LEDs light later still), `ind` (old
 preset firmware only: the preset indicator was showing), the 36 colours as hex (the analysis
 colours; the ruler's white is not in them), and per LED the level (dBFS), L−R phase (degrees, `null` = only
-one mic hears it) and winning chirplet.
+one mic hears it) and winning chirplet. In SWIM mode the column has no `tm`, `db`, `ph` or `k`:
+the colours are the dots (per LED and colour the brightest frame of the column, so a moving dot
+leaves its path), and `sw` is `[L, R]`, each the mean `[in-phase, quadrature]` over the column in
+units of that mic's full scale (±1 = the strip's end), or `null` when its reference is off.
 
 ## Checks
 - `node virtualswim/test_viewer.js`: decoder and fixture acceptance (flat band for a
   tone, climbing glide, hue change at fixed height for a moving source, one 10-frame
-  gap, preset change, colours equal the payload) and the exposure maths.
+  gap, colour-mode change, colours equal the payload), settings validation and exposure maths.
 - Done on the wand (Dec 7, room noise): 87 / 43 / 21.7 / 10.7 columns/s for 1 / 2 / 4 /
-  8 frames per column; a stalled or closed port drops columns as a gap while analysis
+  8 frames per column at N = 1024; a stalled or closed port drops columns as a gap while analysis
   continues (0 overruns).
+- Done with the wand in Chrome (Dec 9): the two SWIM traces responded to a quiet 2 kHz tone and wand motion. SWIM recording/replay and the settings buttons still await an end-to-end check on hardware.
 - Done in a browser with a simulated camera: the exposure keeps a moving dot's trail,
-  fades it, and drops a dim background patch. **Not yet done:** a real camera, and
-  live mode in Chrome against the wand.
+  fades it, and drops a dim background patch. A real camera remains untested.

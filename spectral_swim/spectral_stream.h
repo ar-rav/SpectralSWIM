@@ -20,9 +20,14 @@
 //                    light later still: half a window plus processing). rgb are the
 //                    analysis colours, without the ruler's white, rgb (36 x RRGGBB as on the LEDs),
 //                    db (dBFS), ph (L-R degrees, null = no bearing), k (atom/k0)
+//   SWIM mode sends the same column record without tm, db, ph and k: rgb holds the dots
+//   (per LED and colour the brightest frame of the column, so a moving dot leaves its path, as
+//   in a photo), and sw holds each mic's mean in-phase and quadrature part over the column in
+//   units of its full scale ([L, R], each [i, q], +-1 = the strip's end; null = reference off).
 #pragma once
 #include <stdarg.h>
 #include <stdio.h>
+#include <algorithm>
 #include "spectral_render.h"
 #include "spectral_config.h"
 
@@ -56,6 +61,26 @@ struct Hold {
     ++count;
   }
   uint32_t centre() const { return first + (last - first) / 2; }
+  // Traditional SWIM: z = each mic's lock-in output, scale = its full-scale amplitude.
+  float sw[2][2] = {};
+  bool swOn[2] = {};
+  void addSwim(const uint32_t frameRgb[], const sdsp::Cpx z[2], const bool on[2], const float scale[2],
+               uint32_t centre) {
+    if (count == 0) { first = centre; ind = false; tmKind = 0; }
+    last = centre;
+    for (int m = 0; m < NUM_LEDS; ++m) {
+      if (count == 0) { rgb[m] = frameRgb[m]; continue; }
+      uint32_t v = 0;
+      for (int sh = 0; sh <= 16; sh += 8) v |= std::max((rgb[m] >> sh) & 255u, (frameRgb[m] >> sh) & 255u) << sh;
+      rgb[m] = v;
+    }
+    for (int ch = 0; ch < 2; ++ch) {
+      swOn[ch] = on[ch];
+      if (count == 0) sw[ch][0] = sw[ch][1] = 0;
+      if (on[ch]) { sw[ch][0] += z[ch].re / scale[ch]; sw[ch][1] += z[ch].im / scale[ch]; }
+    }
+    ++count;
+  }
 };
 
 // Bounded appender: after any overflow len() is -1 and nothing more is written.
@@ -120,6 +145,20 @@ inline int formatColumn(char* buf, int cap, uint32_t q, int preset1, const Hold&
   }
   o.put("],\"k\":[");
   for (int m = 0; m < NUM_LEDS; ++m) o.put("%s%ld", m ? "," : "", lrintf(an.atomKappa(h.led[m].atom) / an.kappa0()));
+  o.put("]}\n");
+  return o.len();
+}
+
+// One SWIM column line from a held block (Hold::addSwim); q = number of its last frame.
+inline int formatSwimColumn(char* buf, int cap, uint32_t q, int preset1, const Hold& h) {
+  Line o(buf, cap);
+  o.put("{\"t\":\"f\",\"q\":%lu,\"s\":%lu,\"p\":%d,\"rgb\":\"", (unsigned long)q, (unsigned long)h.centre(), preset1);
+  for (int m = 0; m < NUM_LEDS; ++m) o.put("%06lx", (unsigned long)h.rgb[m]);
+  o.put("\",\"sw\":[");
+  for (int ch = 0; ch < 2; ++ch) {
+    if (!h.swOn[ch]) { o.put("%snull", ch ? "," : ""); continue; }
+    o.put("%s[%.3f,%.3f]", ch ? "," : "", h.sw[ch][0] / h.count, h.sw[ch][1] / h.count);
+  }
   o.put("]}\n");
   return o.len();
 }
@@ -189,30 +228,33 @@ class Streamer {
     if (nextEvery && hold.count == 0) { every = nextEvery; nextEvery = 0; cfgDue = true; }
     hold.add(an, rgb, indicator, centre, markKind, markS);
     if (hold.count < every) return;
-    send(port, src, preset1, hue, an, k, frameNo);   // uses the hold, so it is cleared after
+    send(port, src, preset1, hue, an, k, frameNo, false);   // uses the hold, so it is cleared after
     hold.count = 0;
   }
-  // SWIM mode has no spectrum columns yet: only the cfg line goes out, so the viewer still
-  // sees every settings change.
+  // Traditional SWIM: the same columns, holding the dots (an = the idle analyzer, for cfg only).
   template <class Port>
-  void idle(Port& port, const char* src, int preset1, srender::Hue hue, const sdsp::Analyzer& an,
-            const srender::Look& k) {
-    if (!on || !cfgDue || port.room() < kMaxLine) return;
-    const int len = formatConfig(buf, sizeof buf, src, preset1, hue, every, an, k, settings, saved);
-    if (len > 0) port.write(buf, len);
-    cfgDue = false;
+  void pushSwim(Port& port, const char* src, int preset1, srender::Hue hue, const sdsp::Analyzer& an,
+                const srender::Look& k, const uint32_t rgb[], const sdsp::Cpx z[2], const bool chOn[2],
+                const float scale[2], uint32_t centre, uint32_t frameNo) {
+    if (!on) return;
+    if (nextEvery && hold.count == 0) { every = nextEvery; nextEvery = 0; cfgDue = true; }
+    hold.addSwim(rgb, z, chOn, scale, centre);
+    if (hold.count < every) return;
+    send(port, src, preset1, hue, an, k, frameNo, true);
+    hold.count = 0;
   }
  private:
   template <class Port>
   void send(Port& port, const char* src, int preset1, srender::Hue hue, const sdsp::Analyzer& an,
-            const srender::Look& k, uint32_t frameNo) {
+            const srender::Look& k, uint32_t frameNo, bool swim) {
     if (port.room() < kMaxLine * (cfgDue ? 2 : 1)) { dropped++; return; }
     if (cfgDue) {
       const int len = formatConfig(buf, sizeof buf, src, preset1, hue, every, an, k, settings, saved);
       if (len > 0) port.write(buf, len);
       cfgDue = false;
     }
-    const int len = formatColumn(buf, sizeof buf, frameNo, preset1, hold, an, k);
+    const int len = swim ? formatSwimColumn(buf, sizeof buf, frameNo, preset1, hold)
+                         : formatColumn(buf, sizeof buf, frameNo, preset1, hold, an, k);
     if (len > 0) { port.write(buf, len); sent++; }
   }
   Hold hold;

@@ -45,28 +45,24 @@
     return {v, why, typedF0: f0};
   }
 
-  // swim: the wand takes the extended line (its cfg reports a mode); older firmware gets the
-  // original eight fields, which mean the spectrum.
-  const line = (v, swim = false) => `s${v.f0.toFixed(2)} ${v.span.toFixed(2)} ${v.n} ${v.bank} ${v.hue} ${v.mark.toFixed(1)} ` +
-    `${v.ruler.toFixed(2)} ${v.major}` + (swim ? ` ${v.mode} ${v.refL.toFixed(3)} ${v.refR.toFixed(3)} ` +
-    `${v.scaleL.toFixed(1)} ${v.scaleR.toFixed(1)}` : '') + '\n';
-  // settable: the wand takes settings lines. Only firmware with the time ruler (a `flash` field
-  // in cfg) does; the older preset firmware would read the digits of a line as column rates.
-  // swim: this wand has SWIM mode (its cfg reports one). Without it the SWIM fields are the
-  // defaults and are not compared.
+  // Always use the trial-settings command. Only an explicit Save should write EEPROM.
+  const line = v => `s${v.f0.toFixed(2)} ${v.span.toFixed(2)} ${v.n} ${v.bank} ${v.hue} ${v.mark.toFixed(1)} ` +
+    `${v.ruler.toFixed(2)} ${v.major} ${v.mode} ${v.refL.toFixed(3)} ${v.refR.toFixed(3)} ` +
+    `${v.scaleL.toFixed(1)} ${v.scaleR.toFixed(1)}\n`;
+  const pair = xs => Array.isArray(xs) && xs.length === 2 && xs.every(Number.isFinite);
   const fromCfg = c => {
-    const swim = c.mode !== undefined && Array.isArray(c.ref) && Array.isArray(c.scaleDb);
+    if (!['spectrum', 'swim'].includes(c.mode) || !pair(c.ref) || !pair(c.scaleDb) ||
+        typeof c.saved !== 'boolean' || ![c.f0, c.span, c.n, c.markHz, c.flash, c.flashMajor].every(Number.isFinite) ||
+        ![0, 1].includes(c.bank) || !['direction', 'rate'].includes(c.hue)) return null;
     return {f0: c.f0, span: c.span, n: c.n, bank: c.bank, hue: c.hue === 'rate' ? 'r' : 'd',
-            mark: c.markHz, ruler: c.flash ?? 0, major: c.flashMajor ?? 0, settable: c.flash !== undefined, swim,
-            saved: c.saved,   // false: applied but not saved (undefined: older firmware, which saves every send)
-            mode: swim && c.mode === 'swim' ? 'w' : 's', refL: swim ? c.ref[0] : DEFAULTS.refL, refR: swim ? c.ref[1] : DEFAULTS.refR,
-            scaleL: swim ? c.scaleDb[0] : DEFAULTS.scaleL, scaleR: swim ? c.scaleDb[1] : DEFAULTS.scaleR};
+            mark: c.markHz, ruler: c.flash, major: c.flashMajor, saved: c.saved,
+            mode: c.mode === 'swim' ? 'w' : 's', refL: c.ref[0], refR: c.ref[1],
+            scaleL: c.scaleDb[0], scaleR: c.scaleDb[1]};
   };
   const same = (a, b) => ['f0', 'span', 'mark', 'ruler'].every(k => Math.abs(a[k] - b[k]) < 0.006) &&
-                         ['n', 'bank', 'hue', 'major'].every(k => String(a[k]) === String(b[k])) &&
-                         (a.swim === false || b.swim === false ||
-                          (['refL', 'refR'].every(k => Math.abs(a[k] - b[k]) < 0.0006) &&
-                           ['scaleL', 'scaleR'].every(k => Math.abs(a[k] - b[k]) < 0.06) && a.mode === b.mode));
+                         ['n', 'bank', 'hue', 'major', 'mode'].every(k => a[k] === b[k]) &&
+                         ['refL', 'refR'].every(k => Math.abs(a[k] - b[k]) < 0.0006) &&
+                         ['scaleL', 'scaleR'].every(k => Math.abs(a[k] - b[k]) < 0.06);
 
   // The panel: what the wand last reported, whether the draft has unsent edits, and a send
   // waiting for the wand's echo. A matching echo retires that send; it refills the panel only
@@ -86,7 +82,9 @@
       revertSent() { revertAt = edits; },
       revertFailed() { revertAt = null; },
       echo(w) {                                       // a cfg from the wand; true = refill the panel
-        wand = w; heard = true;
+        heard = !!w;
+        if (!heard) return false;
+        wand = w;
         if (revertAt !== null && w.saved === true) { sent = null; if (edits === revertAt) edited = false; revertAt = null; }
         if (sent && same(w, sent)) { sent = null; if (edits === editsAtSend) edited = false; }
         return !edited;
@@ -94,8 +92,8 @@
       get wand() { return wand; },
       // Apply waits for a pending Revert's confirmation (editing stays open): otherwise the
       // echo of the Apply could arrive first and leave the Revert waiting forever.
-      canSend: connected => connected && heard && wand.settable && revertAt === null,
-      // Save and Revert exist on firmware that reports `saved`; both only matter with unsaved
+      canSend: connected => connected && heard && revertAt === null,
+      // Save and Revert only matter with unsaved
       // settings. Save stores what the wand runs, so it waits until no draft or unconfirmed
       // Apply could make the fields differ from that; Revert may discard a draft on purpose.
       canSave: connected => connected && heard && wand.saved === false && !edited && !sent && revertAt === null,
@@ -103,18 +101,49 @@
       status(connected) {
         if (!connected) return wand ? 'Not connected: showing the last settings the wand reported.' : 'Connect the wand to change its settings.';
         if (!heard) return 'Connected: waiting for the wand to report its settings…';
-        if (!wand.settable) return 'View only: this wand runs the older preset firmware. Flash the current firmware to set it from here.';
         if (revertAt !== null) return 'Revert sent: waiting for the wand…';
         if (sent) return edits > editsAtSend ? 'Sent, then edited: waiting for the wand…' : 'Sent: waiting for the wand to confirm…';
         if (edited) return 'Edited, not applied.';
         if (wand.saved === false) return 'Applied, not saved: at power-up the wand goes back to its saved settings. ' +
                                          'Save on wand keeps these; Revert goes back now.';
-        return wand.saved ? 'Matches the wand, and saved.' : 'Matches the wand.';
+        return 'Matches the wand, and saved.';
       },
     };
   }
 
-  const api = {canonical, line, fromCfg, same, makePanel, DEFAULTS, MAX_HZ, MIN_RULER_S};
+  // The panel's first choice, the kind of analysis: the spectrum with the chirplet bank, the
+  // spectrum with the plain STFT, or traditional SWIM. The line keeps mode and bank as two
+  // fields; in SWIM the bank keeps its last value (keptBank), so switching back restores it.
+  const kindOf = v => v.mode === 'w' ? 'swim' : Number(v.bank) ? 'bank' : 'stft';
+  const fromKind = (kind, keptBank) => kind === 'swim' ? {mode: 'w', bank: Number(keptBank) ? 1 : 0}
+                                                       : {mode: 's', bank: kind === 'bank' ? 1 : 0};
+  // The fields each kind uses (the panel shows only these; the others keep their values and
+  // still go out in the line, so switching back restores them). The window serves all three.
+  const SPECTRUM = ['kind', 'f0', 'span', 'n', 'hue', 'mark', 'ruler', 'major'];
+  const FIELDS = {bank: SPECTRUM, stft: SPECTRUM, swim: ['kind', 'n', 'refL', 'refR', 'scaleL', 'scaleR']};
+  // Choices that cannot work, greyed out in the drop-downs: sweep colour needs the chirplets
+  // (with the plain STFT every sound would show as steady).
+  const disabledOptions = kind => ({hue: kind === 'stft' ? ['r'] : []});
+
+  // The wire format includes inactive settings. Keep valid edits, but an unfinished hidden
+  // input must not block Apply or replace that field on the wand.
+  function panelValues(raw, wand) {
+    const values = Object.assign({}, raw);
+    const hidden = [];
+    const active = FIELDS[raw.kind];
+    const other = raw.kind === 'swim' ? FIELDS.bank : FIELDS.swim;
+    for (const key of other) {
+      if (active.includes(key)) continue;
+      if (canonical({...DEFAULTS, [key]: raw[key]}).why.length) {
+        values[key] = (wand || DEFAULTS)[key];
+        hidden.push(key);
+      }
+    }
+    return {...canonical(values), hidden};
+  }
+
+  const api = {canonical, panelValues, line, fromCfg, same, makePanel, kindOf, fromKind, FIELDS, disabledOptions,
+               DEFAULTS, MAX_HZ, MIN_RULER_S};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.VSSettings = api;
 })(typeof window !== 'undefined' ? window : globalThis);

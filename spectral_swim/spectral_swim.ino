@@ -211,7 +211,7 @@ void logFrame(uint32_t ncAbs, uint32_t procUs) {
                 procUs, ph, mx);
 }
 
-// Traditional SWIM: one dot per mic, no stream columns or frame log yet (the cfg still goes out).
+// Traditional SWIM: one dot per mic, streamed as columns (no frame log yet).
 void swimFrame(uint32_t centreSample) {
   const uint32_t t0 = micros();
   const bool on[2] = {lockIn[0].on(), lockIn[1].on()};
@@ -223,7 +223,7 @@ void swimFrame(uint32_t centreSample) {
   stats.frames++;
   uint32_t rgb[NUM_LEDS];
   srender::renderSwim(z, on, swimScaleAmp, look, rgb);
-  streamer.idle(usb, "wand", 0, hue(), analyzer, look);
+  streamer.pushSwim(usb, "wand", 0, hue(), analyzer, look, rgb, z, on, swimScaleAmp, centreSample, frameCount);
   for (int m = 0; m < NUM_LEDS; ++m) leds.setPixel(m, rgb[m]);
   leds.show();
 }
@@ -280,7 +280,7 @@ void printStatus() {
                 s.centerHz - s.spanHz / 2, s.centerHz + s.spanHz / 2, conf.markHz, conf.rulerS, long(conf.majorEvery));
   Serial.printf("mode: %s; SWIM L ref %.3f Hz, full scale %.1f dB; R ref %.3f Hz, full scale %.1f dB (0 Hz = off)%s\n",
                 conf.swim ? "SWIM" : "spectrum", conf.refMilliHz[0] / 1000.0, conf.scaleDb[0],
-                conf.refMilliHz[1] / 1000.0, conf.scaleDb[1], conf.swim ? " (no frame log or stream columns in SWIM yet)" : "");
+                conf.refMilliHz[1] / 1000.0, conf.scaleDb[1], conf.swim ? " (no frame log in SWIM yet)" : "");
   Serial.printf("%s\n", session.isSaved() ? "saved: a power-up loads these settings"
                                           : "NOT saved: a power-up loads the saved settings ('S' saves, 'R' reverts)");
   if (stats.samples) {

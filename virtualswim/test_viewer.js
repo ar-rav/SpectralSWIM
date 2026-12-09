@@ -146,10 +146,11 @@ check(Math.abs(decayFor(0.04, 10) ** (10 / 0.04) - 0.05) < 1e-6, 'exposure fades
         S.canonical(raw({ruler: 0})).why.length === 0, 'ruler: 0 or at least 0.35 s');
   check(S.canonical(raw({span: ''})).why.length > 0 && S.canonical(raw({major: 2.5})).why.length > 0 &&
         S.canonical(raw({span: 'NaN'})).why.length > 0, 'empty, fractional "major every" and NaN refused');
-  check(S.line(S.canonical(raw({})).v) === 's2000.00 3000.00 1024 1 d 500.0 1.00 5\n', 'the default line');
+  check(S.line(S.canonical(raw({})).v) === 's2000.00 3000.00 1024 1 d 500.0 1.00 5 s 2000.000 0.000 -30.0 -30.0\n', 'spectrum uses the trial command too');
   // GPT's case: Send defaults, type span 1200 before the echo arrives; the echo must not erase it.
   const echoOf = v => S.fromCfg({f0: v.f0, span: v.span, n: v.n, bank: v.bank, hue: v.hue === 'r' ? 'rate' : 'direction',
-                                 markHz: v.mark, flash: v.ruler, flashMajor: v.major});
+                                 markHz: v.mark, flash: v.ruler, flashMajor: v.major, mode: 'spectrum', saved: true,
+                                 ref: [v.refL, v.refR], scaleDb: [v.scaleL, v.scaleR]});
   const p = S.makePanel(), def = S.canonical(raw({})).v, edit = S.canonical(raw({span: 1200})).v;
   p.echo(echoOf(def));                                // the wand reports first
   p.edit(); p.send(def); p.edit();                    // Defaults, Send, then type 1200
@@ -157,17 +158,17 @@ check(Math.abs(decayFor(0.04, 10) ** (10 / 0.04) - 0.05) < 1e-6, 'exposure fades
   check(p.echo(echoOf(def)) === false && p.status(true) === 'Edited, not applied.', 'late echo keeps the newer draft (no refill), "Edited, not applied."');
   p.send(edit);
   check(p.echo(echoOf(def)) === false && p.status(true).startsWith('Sent'), 'an echo of other settings does not confirm the send');
-  check(p.echo(echoOf(edit)) === true && p.status(true) === 'Matches the wand.', 'the matching echo confirms and refills');
+  check(p.echo(echoOf(edit)) === true && p.status(true) === 'Matches the wand, and saved.', 'the matching echo confirms and refills');
   const q = S.makePanel(); q.echo(echoOf(def)); q.edit(); q.send(edit); q.refused();
   check(q.status(true) === 'Edited, not applied.' && q.echo(echoOf(def)) === false, 'a refusal keeps the draft; the next cfg does not overwrite it');
   check(S.makePanel().echo(echoOf(def)) === true, 'with no edits, every cfg from the wand fills the panel');
-  // GPT's round-4 case: nothing is sendable until the wand reports, and never to the preset firmware.
+  // Wait for this port to report a complete configuration.
   const r = S.makePanel(); r.connected();
   check(!r.canSend(true) && r.status(true).startsWith('Connected: waiting'), 'a new port: waiting for the first cfg, Send off');
-  r.echo(S.fromCfg({preset: 2, f0: 2000, span: 3000, n: 1024, bank: 1, hue: 'direction', markHz: 500}));
-  check(!r.canSend(true) && r.status(true).startsWith('View only'), 'old preset firmware (no flash in cfg): view only');
+  r.echo(S.fromCfg({mode: 'swim', ref: [2000], saved: true}));
+  check(!r.canSend(true) && !r.canSave(true) && !r.canRevert(true), 'incomplete cfg keeps programming controls disabled');
   r.echo(echoOf(def));
-  check(r.canSend(true) && !r.canSend(false) && r.status(true) === 'Matches the wand.', 'current firmware: Send on, matches');
+  check(r.canSend(true) && !r.canSend(false) && r.status(true) === 'Matches the wand, and saved.', 'current firmware: Send on, matches');
   r.disconnected(); r.connected();
   check(!r.canSend(true), 'reconnect: waits for the new wand again');
   r.echo(echoOf(def)); r.edit(); r.send(edit); r.refused();
@@ -179,43 +180,38 @@ check(Math.abs(decayFor(0.04, 10) ** (10 / 0.04) - 0.05) < 1e-6, 'exposure fades
   const raw = o => Object.assign({}, S.DEFAULTS, o);
   const c = S.canonical(raw({mode: 'w', n: 512, refR: '1500.0005', scaleR: '-42.06'})).v;
   check(c.refR === 1500.001 && c.scaleR === -42.1 && c.mode === 'w', 'SWIM refs on a 1 mHz grid (halves up), scales on 0.1 dB, as on the wand');
-  check(S.line(c, true) === 's2000.00 3000.00 512 1 d 500.0 1.00 5 w 2000.000 1500.001 -30.0 -42.1\n', 'the extended line');
-  check(S.line(c) === 's2000.00 3000.00 512 1 d 500.0 1.00 5\n', 'older firmware gets the original eight fields');
+  check(S.line(c) === 's2000.00 3000.00 512 1 d 500.0 1.00 5 w 2000.000 1500.001 -30.0 -42.1\n', 'the extended line');
   check(S.line(raw({f0: 22050, span: 22050, n: 2048, mark: 22050, ruler: 3600, major: 1000, mode: 'w', refL: 22049.999,
-                    refR: 22049.999, scaleL: -120, scaleR: -120}), true).length <= 127, 'the longest line fits the wand\'s reader');
+                    refR: 22049.999, scaleL: -120, scaleR: -120})).length <= 127, 'the longest line fits the wand\'s reader');
   for (const [o, what] of [[{refL: -1}, 'negative ref'], [{refR: 22050}, 'ref at Nyquist'], [{scaleL: 0.1}, 'scale above 0 dB'],
                            [{scaleR: -120.1}, 'scale below -120 dB'], [{mode: 'x'}, 'unknown mode'], [{refL: ''}, 'empty ref']])
     check(S.canonical(raw(o)).why.length > 0, `refused: ${what}`);
   check(S.canonical(raw({refL: 22049.999, scaleL: 0, scaleR: -120})).why.length === 0, 'top ref and scale limits accepted');
   const cfg = {f0: 2000, span: 3000, n: 512, bank: 1, hue: 'direction', markHz: 500, flash: 1, flashMajor: 5,
-               mode: 'swim', ref: [2000, 1500.001], scaleDb: [-30, -42.1]};
+               mode: 'swim', ref: [2000, 1500.001], scaleDb: [-30, -42.1], saved: false};
   const w = S.fromCfg(cfg);
-  check(w.swim && w.mode === 'w' && w.refR === 1500.001 && S.same(c, w), 'a SWIM echo fills the panel and confirms the send');
+  check(w.mode === 'w' && w.refR === 1500.001 && S.same(c, w), 'a SWIM echo fills the panel and confirms the send');
   check(!S.same(c, S.fromCfg(Object.assign({}, cfg, {mode: 'spectrum'}))), 'an echo in the other mode does not confirm');
-  const old = S.fromCfg({f0: 2000, span: 3000, n: 512, bank: 1, hue: 'direction', markHz: 500, flash: 1, flashMajor: 5});
-  check(!old.swim && old.mode === 's' && S.same(c, old), 'firmware without SWIM: SWIM fields are not compared');
   // A mode switch restarts audio continuity in the decoder.
   const dec = new VSDecoder();
   const base = {t: 'cfg', v: 1, fs: 44100, n: 512, hop: 256, every: 1, ledHz: Array(36).fill(0).map((_, i) => 500 + 100 * i),
                 preset: 0, bank: 1, f0: 2000, span: 3500};
   dec.feed(JSON.stringify(Object.assign({}, base, {mode: 'spectrum', ref: [2000, 0]})));
   dec.lastEnd = 1000;
-  dec.feed(JSON.stringify(Object.assign({}, base, {mode: 'swim', ref: [2000, 0]})));
+  dec.feed(JSON.stringify(Object.assign({}, base, {mode: 'swim', ref: [2000, 0], scaleDb: [-30, -30]})));
   check(dec.lastEnd === null, 'switching to SWIM starts fresh audio (no false gap)');
   // Apply / Save / Revert: the wand's cfg says whether its live settings are saved.
-  const ev = dec.feed(JSON.stringify(Object.assign({}, base, {mode: 'swim', ref: [2000.002, 0], scaleDb: [-30, -30], saved: false})));
+  const ev = dec.feed(JSON.stringify(Object.assign({}, base, cfg, {mode: 'swim', ref: [2000.002, 0], scaleDb: [-30, -30], saved: false})));
   const echoed = S.fromCfg(ev.find(e => e.type === 'cfg').cfg);
   check(echoed.saved === false, 'the decoder passes "saved" through to the panel');
   const p = S.makePanel();
-  p.echo(Object.assign({}, echoed, {settable: true}));
+  p.echo(echoed);
   check(p.canSave(true) && /not saved/.test(p.status(true)), 'unsaved settings: Save and Revert enabled, status says not saved');
-  p.echo(Object.assign({}, echoed, {settable: true, saved: true}));
+  p.echo(Object.assign({}, echoed, {saved: true}));
   check(!p.canSave(true) && /saved\.$/.test(p.status(true)), 'saved settings: Save and Revert disabled');
-  p.echo(Object.assign({}, old, {settable: true}));
-  check(!p.canSave(true) && p.status(true) === 'Matches the wand.', 'older firmware (saves every send): no Save or Revert');
   // Save stores what the wand runs: it waits while an Apply is unconfirmed or a draft differs.
   {
-    const q = S.makePanel(), unsaved = Object.assign(S.fromCfg(Object.assign({}, cfg, {saved: false})), {settable: true});
+    const q = S.makePanel(), unsaved = S.fromCfg(cfg);
     q.echo(unsaved);
     const A = Object.assign({}, unsaved, {refL: 2000.123}), B = Object.assign({}, unsaved, {refL: 2000.456});
     q.edit(); q.send(A);
@@ -269,6 +265,49 @@ check(Math.abs(decayFor(0.04, 10) ** (10 / 0.04) - 0.05) < 1e-6, 'exposure fades
     return ev.some(e => e.type === 'gap') === restart;
   }).map(r => r[0]);
   check(wrong.length === 0, `restart table: decoder continuity matches the wand in all 12 rows${wrong.length ? ' (wrong: ' + wrong.join(', ') + ')' : ''}`);
+}
+// SWIM columns (spectral_stream.h formatSwimColumn): accepted without spectrum fields, sw kept
+// per mic (null = reference off), and audio continuity across columns as in spectrum mode.
+{
+  const S = require('./settings.js');
+  const dec = new VSDecoder(), H = 256, rgb = '0'.repeat(6 * 21) + 'ff0000' + '0'.repeat(6 * 14);
+  const cfgL = JSON.stringify({t: 'cfg', v: 1, src: 'wand', preset: 0, hue: 'direction', fs: 44100, n: 512, hop: H,
+    every: 1, bank: 1, kappa0: 42506.8, f0: 2000, span: 3000, ledHz: Array.from({length: 36}, (_, i) => 500 + i * 3000 / 35),
+    mode: 'swim', ref: [2000, 0], scaleDb: [-30, -30], saved: false, ledMax: 64, gamma: 2.2, refDb: -12, rangeDb: 42,
+    floorDb: -54, markHz: 500, mark: '000800', flash: 1, flashMajor: 5, d: 0.035, c: 343, baseline: 'along-stick', build: '2026-12-07'});
+  const col = (q, s, sw) => JSON.stringify({t: 'f', q, s, p: 0, rgb, sw});
+  const incomplete = {...JSON.parse(cfgL), scaleDb: [-30]};
+  check(dec.feed(JSON.stringify(incomplete))[0].type === 'note' && dec.cfg === null,
+        'an incomplete SWIM configuration is rejected before the legend or panel reads it');
+  const ev = [cfgL, col(1, 5000, [[0.4, 0.06], null]), col(2, 5000 + H, [[-0.6, -0.1], null]), col(3, 5000 + 2 * H, 'bad')]
+    .flatMap(l => dec.feed(l));
+  const fr = ev.filter(e => e.type === 'frame').map(e => e.frame);
+  check(fr.length === 3 && fr[0].sw[0][0] === 0.4 && fr[0].sw[1] === null && fr[1].sw[0][1] === -0.1 && fr[2].sw === null &&
+        fr[0].rgb[3 * 21] === 255 && fr[0].db.length === 0 && !ev.some(e => e.type === 'gap') && dec.bad === 0,
+        'SWIM columns decode: dots in rgb, sw per mic (R off = null, malformed = none), no gap between columns');
+  const shown = m => S.FIELDS[m].join(' ');
+  check(shown('bank') === 'kind f0 span n hue mark ruler major' && shown('stft') === shown('bank') &&
+        shown('swim') === 'kind n refL refR scaleL scaleR',
+        `panel fields: spectrum ${shown('bank')}; SWIM ${shown('swim')} (the window serves all three)`);
+  // One Mode menu for three kinds; the line still carries mode and bank, and SWIM keeps the bank.
+  const kinds = [{mode: 's', bank: 1}, {mode: 's', bank: 0}, {mode: 'w', bank: 1}, {mode: 'w', bank: 0}].map(S.kindOf);
+  const back = ['bank', 'stft'].map(k => S.fromKind(k, 0)).concat([S.fromKind('swim', 0), S.fromKind('swim', 1)]);
+  check(kinds.join() === 'bank,stft,swim,swim' &&
+        JSON.stringify(back) === '[{"mode":"s","bank":1},{"mode":"s","bank":0},{"mode":"w","bank":0},{"mode":"w","bank":1}]',
+        'Mode menu: chirplet bank, plain STFT or SWIM; SWIM sends the kept bank, so switching back restores it');
+  check(S.disabledOptions('stft').hue.join() === 'r' && S.disabledOptions('bank').hue.length === 0,
+        'only plain STFT disables sweep colour');
+  const wand = {...S.DEFAULTS, span: 3800, refR: 1450};
+  const draft = {...wand, kind: 'swim', mode: 'w', span: '', mark: 250, refR: 1700};
+  const swim = S.panelValues(draft, wand);
+  check(!swim.why.length && swim.hidden.join() === 'span' && swim.v.span === 3800 && swim.v.mark === 250 &&
+        swim.v.refR === 1700 && draft.span === '', 'SWIM Apply uses the live span for a hidden blank and retains valid edits');
+  const bank = S.panelValues({...draft, kind: 'bank', mode: 's', span: 3000, refR: -1}, wand);
+  check(!bank.why.length && bank.hidden.join() === 'refR' && bank.v.refR === 1450 &&
+        S.panelValues({...draft, kind: 'bank', mode: 's'}, wand).why.length > 0,
+        'spectrum Apply keeps the wand reference for an invalid hidden edit and rejects a visible blank');
+  const all = new Set(['bank', ...S.FIELDS.bank, ...S.FIELDS.swim].map(k => k === 'kind' ? 'mode' : k));
+  check(Object.keys(S.DEFAULTS).every(k => all.has(k)), 'every setting is shown in one mode or the other');
 }
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');
 process.exit(fails ? 1 : 0);

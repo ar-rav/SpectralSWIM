@@ -872,6 +872,48 @@ static void testSwim() {
   printf("ok:   SWIM lock-in, dots, settings line and cfg fields\n");
 }
 
+// SWIM columns in the stream: two frames per column through Streamer::pushSwim, L on and R
+// off. The column's rgb must be the brighter of its frames per LED and colour (a dot that
+// moves leaves its path), sw the mean in-phase and quadrature part in units of full scale
+// with null for the channel that is off, the stamp the frames' midpoint, and the cfg before
+// it must say "swim". No spectrum fields (db, ph, k, tm) go out in SWIM.
+static void testSwimStream() {
+  sconfig::Config set = sconfig::kDefault; set.swim = true; set.refMilliHz[1] = 0;
+  sstream::Streamer st; st.on = true; st.every = 2; st.settings = &set; st.restart();
+  CapturePort port;
+  an.configure(baseSettings(512, true));
+  const bool on[2] = {true, false};
+  const float scale[2] = {0.5f, 0.5f};
+  const sdsp::Cpx zs[4][2] = {{{0.1f, 0.02f}, {0, 0}}, {{0.3f, 0.04f}, {0, 0}},
+                              {{-0.2f, 0.0f}, {0, 0}}, {{-0.4f, -0.1f}, {0, 0}}};
+  uint32_t rgb[4][NUM_LEDS];
+  for (int f = 0; f < 4; ++f) {
+    srender::renderSwim(zs[f], on, scale, srender::kDefaultLook, rgb[f]);
+    st.pushSwim(port, "test", 0, srender::HUE_DIRECTION, an, srender::kDefaultLook, rgb[f], zs[f], on, scale,
+                1000 + 256 * f, f);
+  }
+  auto hexMax = [&](int a, int b) {
+    std::string h; char t[8];
+    for (int m = 0; m < NUM_LEDS; ++m) {
+      uint32_t v = 0;
+      for (int sh = 0; sh <= 16; sh += 8) v |= std::max((rgb[a][m] >> sh) & 255u, (rgb[b][m] >> sh) & 255u) << sh;
+      snprintf(t, sizeof t, "%06x", unsigned(v)); h += t;
+    }
+    return h;
+  };
+  const std::string want1 = "{\"t\":\"f\",\"q\":1,\"s\":1128,\"p\":0,\"rgb\":\"" + hexMax(0, 1) + "\",\"sw\":[[0.400,0.060],null]}\n";
+  const std::string want2 = "{\"t\":\"f\",\"q\":3,\"s\":1640,\"p\":0,\"rgb\":\"" + hexMax(2, 3) + "\",\"sw\":[[-0.600,-0.100],null]}\n";
+  const size_t c1 = port.out.find("{\"t\":\"f\"");
+  const bool cfgFirst = port.out.rfind("{\"t\":\"cfg\"", c1) == 0 && port.out.find("\"mode\":\"swim\"") < c1;
+  const bool cols = port.out.compare(c1, std::string::npos, want1 + want2) == 0;
+  int twoLit = 0;                                   // the dot moved from LED 21 to LED 28: both stay lit
+  for (int m = 0; m < NUM_LEDS; ++m) twoLit += (std::max(rgb[0][m], rgb[1][m]) >> 16) > 0;
+  CHECK(cfgFirst && cols && st.sent == 2 && twoLit == 2 && port.out.find("\"db\"") == std::string::npos,
+        "SWIM stream: cfg (mode swim) then 2 columns of 2 frames: brightest-frame rgb (path over %d LEDs), mean sw "
+        "+0.400/+0.060 and -0.600/-0.100 of full scale, R null, stamped at midpoints, no spectrum fields (%s)",
+        twoLit, cols ? "exact" : port.out.c_str());
+}
+
 // The ring itself (Astra, Dec 9): an absent channel must become zeros, never the stale audio
 // left in its slots from one ring lap earlier, and the other channel must be written intact.
 // Phase and counters alone cannot tell stale audio from zeros, so every sample is compared.
@@ -1003,6 +1045,7 @@ int main(int argc, char** argv) {
   testPhaseCue();
   testConfig();
   testSwim();
+  testSwimStream();
   testRing();
   testBlocks();
   printf(fails ? "\n%d FAILED\n" : "\nall passed\n", fails);

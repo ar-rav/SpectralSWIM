@@ -96,5 +96,6 @@ footer {
 #msg { color: var(--rec); }
 .settings { display: flex; flex-direction: column; gap: .35rem; margin-bottom: .6rem; }
 .settings label { display: flex; justify-content: space-between; align-items: center; gap: .6rem; color: var(--dim); font-size: .95rem; }
+.settings label[hidden] { display: none; }   /* another mode's field: display: flex above would override hidden */
 .settings input { width: 8rem; height: 2.6rem; padding: 0 .8rem; border-radius: var(--radius);
   background: var(--raise); color: var(--text); border: 1px solid var(--line); font: 500 .95rem var(--font); }

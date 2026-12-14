@@ -2,59 +2,982 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>SpectralSWIM</title>
+<title>SpectralSWIM · Sound in space</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Sweep a virtual LED wand through a sound wave. Explore how frequency, temperature and air density shape a SWIM trace.">
 <link rel="preload" href="virtualswim/fonts/NotoSans-subset.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-/* Same look as virtualSWIM (virtualswim/style.css): pitch black, large text, bundled Noto Sans. */
-@font-face { font-family: "Noto Sans"; src: url("virtualswim/fonts/NotoSans-subset.woff2") format("woff2");
-  font-weight: 400 700; font-display: swap; }
-:root { --bg: #000; --raise: #141414; --hover: #222; --line: #262626; --text: #f2f2f2; --dim: #a6a6a6;
-  --accent: #5cb8ff; --font: "Noto Sans", sans-serif; --radius: 8px; font-size: 19px; color-scheme: dark; }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 400 1rem/1.5 var(--font);
-  -webkit-font-smoothing: antialiased; }
-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; padding: .8rem 1.2rem; border-bottom: 1px solid var(--line); }
-h1 { margin: 0; font-size: 1.35rem; font-weight: 700; letter-spacing: -.01em; }
-main { max-width: 62rem; margin: 0 auto; padding: 1.6rem 1.2rem 3rem; }
-p { margin: 0 0 1rem; max-width: 46rem; }
-.dim { color: var(--dim); }
-a { color: var(--accent); }
-figure { margin: 1.6rem 0; }
-figure img { display: block; width: auto; max-width: 100%; height: auto; max-height: 62vh; margin: 0 auto; border: 1px solid var(--line); border-radius: var(--radius); }
-figcaption { margin-top: .5rem; color: var(--dim); font-size: .85rem; }
-.actions { display: flex; flex-wrap: wrap; gap: .6rem; margin: 1.6rem 0; }
-.btn { height: 2.6rem; padding: 0 1rem; border-radius: var(--radius); background: var(--raise);
-  color: var(--text); border: 1px solid var(--line); font: 500 .95rem var(--font); text-decoration: none;
-  display: inline-flex; align-items: center; transition: background .15s, border-color .15s; }
-.btn:hover { background: var(--hover); border-color: #444; }
-.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.btn.primary { border-color: var(--accent); color: var(--accent); }
+@font-face { font-family:"Noto Sans"; src:url("virtualswim/fonts/NotoSans-subset.woff2") format("woff2");
+  font-weight:400 700; font-display:swap; }
+:root {
+  color-scheme:dark;
+  --ink:#f2f6fa; --muted:#a5b1bd; --faint:#8393a4; --line:#26313c; --panel:#0e151e;
+  --wave:#56e2f6; --guide:#c3a2ff; --wand:#ffcc76;
+}
+* { box-sizing:border-box; }
+body { margin:0; background:#070b10; color:var(--ink); font:400 16px/1.55 "Noto Sans",sans-serif; }
+header { border-bottom:1px solid var(--line); }
+nav,main,footer { width:min(1240px,92%); margin:auto; }
+nav,.row,.key,.brand,.btn,.buttons,.legend,.link,footer { display:flex; align-items:center; }
+nav,.row,footer { justify-content:space-between; }
+nav { height:76px; }
+.brand { gap:11px; font-size:22px; letter-spacing:-.8px; font-weight:700; }
+.brand svg { color:var(--wave); }
+button,a,input,summary { -webkit-tap-highlight-color:transparent; }
+a { color:var(--wave); text-underline-offset:4px; }
+a:hover { color:white; }
+button,.btn { cursor:pointer; border:1px solid #34404e; border-radius:8px; background:#17212b; color:var(--ink);
+  font:600 14px/1.3 "Noto Sans",sans-serif; padding:10px 15px; }
+.btn,.link { gap:9px; text-decoration:none; }
+.btn:hover,button:hover { background:#243340; border-color:#536677; }
+.primary { background:var(--wave); border-color:var(--wave); color:#071419; padding:12px 18px; }
+.primary:hover { background:#97ecfa; color:#071419; }
+.buttons { gap:26px; }
+.link { font-size:14px; font-weight:500; color:#c4cfd8; }
+svg { display:block; flex:none; }
+:focus-visible { outline:2px solid var(--wave); outline-offset:4px; }
+h1,h2,h3,p,dl,dd,figure { margin:0; }
+.intro { padding:34px 0 26px; }
+h1 { font-size:clamp(34px,4vw,50px); line-height:1.16; letter-spacing:-.045em; }
+.intro p { margin-top:9px; font-size:17px; color:#b5c3ce; }
+.lab { display:grid; grid-template-columns:minmax(0,1fr) 332px; gap:20px; }
+.scope,.controls { background:var(--panel); border:1px solid var(--line); border-radius:15px; overflow:hidden; }
+.scope { display:flex; flex-direction:column; background:linear-gradient(#0f1720,#0b121a); }
+.toolbar { padding:18px 23px 14px; gap:12px; }
+h2 { font-size:19px; letter-spacing:-.025em; line-height:1.35; }
+#sweep { min-width:143px; justify-content:center; }
+#sweep svg { color:var(--wave); }
+.signals { display:grid; grid-template-columns:1fr 1fr; gap:24px; padding:0 22px 12px; }
+.legend { gap:16px; font-size:13px; font-weight:600; }
+.key { gap:6px; }
+.line { width:19px; border-top:2px solid; }
+.ref { color:var(--wand); }
+.mic { color:var(--wave); }
+.average { color:white; border-top-style:dashed; }
+.ref .line { border-top-style:dashed; }
+.signals canvas { display:block; height:115px; width:100%; }
+.signals>div { min-width:0; }
+.signals .row { color:var(--muted); font-size:13px; }
+.signals b { color:white; font-weight:600; }
+.formula { font:21px/1.4 Georgia,"Times New Roman",serif; font-variant-numeric:tabular-nums; }
+.result { border-block:1px solid var(--line); background:#131e29; padding:10px 22px; display:flex;
+  align-items:center; flex-wrap:wrap; gap:4px 12px; justify-content:space-between; }
+.result strong { font-size:15px; font-weight:600; color:var(--wave); font-variant-numeric:tabular-nums; }
+#led { font-size:15px; font-weight:600; white-space:nowrap; color:var(--wave); }
+.stage { flex:1; position:relative; min-height:305px; margin:5px 9px 0; }
+#plot { width:100%; height:100%; display:block; position:absolute; inset:0; cursor:ew-resize; touch-action:pan-y; }
+.hint { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; align-items:center;
+  color:var(--muted); font-size:13px; padding:7px 22px 14px; }
+.hint label { display:flex; align-items:center; gap:7px; color:var(--guide); cursor:pointer; }
+#compare { margin:0; accent-color:var(--guide); }
+.metrics { display:grid; grid-template-columns:repeat(4,1fr); border-top:1px solid var(--line); padding:19px 0; background:#111a24; }
+.metrics div { padding:0 clamp(10px,1.6vw,24px); }
+.metrics div+div { border-left:1px solid #2a3542; }
+dt { color:var(--muted); font-size:13px; }
+dd { font-size:clamp(19px,1.8vw,26px); font-weight:600; letter-spacing:-.03em; margin-top:4px; }
+dd small { font-weight:400; color:#b3c2cf; font-size:14px; letter-spacing:0; }
+output,dd,.inline { font-variant-numeric:tabular-nums; }
+.controls { padding:21px 23px 16px; }
+#reset { padding:5px 0 5px 7px; color:var(--muted); background:none; border:0; gap:6px; font-size:13px; }
+#reset:hover { color:white; }
+h3 { font-size:12px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--faint); margin:17px 0 10px; }
+.controls section+section { margin-top:13px; border-top:1px solid var(--line); }
+.control { display:block; font-size:14px; margin-top:8px; }
+.unit { color:var(--muted); }
+output { font-weight:600; color:var(--wave); }
+.reference output { color:var(--wand); }
+input[type=range] { --tint:var(--wave); display:block; width:100%; height:24px; margin:3px 0 0; appearance:none;
+  background:linear-gradient(to right,var(--tint) var(--fill),#33404e var(--fill)) center / 100% 4px no-repeat; cursor:pointer; }
+.reference input { --tint:var(--wand); }
+input[type=range]::-webkit-slider-thumb { appearance:none; height:14px; width:14px; border-radius:50%; background:var(--tint); box-shadow:0 0 0 3px #0d161e; }
+input[type=range]::-moz-range-thumb { width:14px; height:14px; border:none; border-radius:50%; background:var(--tint); box-shadow:0 0 0 3px #0d161e; }
+input[type=range]:hover::-webkit-slider-thumb { box-shadow:0 0 0 5px #ffffff18; }
+.explain { padding:36px 0; display:grid; grid-template-columns:1fr 1fr; gap:5%; scroll-margin-top:10px; }
+.explain h2 { font-size:23px; margin-bottom:12px; }
+.explain p + h2 { margin-top:24px; }
+.explain p,details { color:#b4c1cd; margin-top:10px; font-size:15px; line-height:1.7; }
+.inline { color:var(--ink); white-space:nowrap; }
+summary { cursor:pointer; color:var(--wave); width:fit-content; }
+footer { border-top:1px solid var(--line); padding:22px 0 35px; gap:15px; color:var(--faint); font-size:13px; flex-wrap:wrap; }
+[hidden] { display:none !important; }
+@media (max-width:1040px) {
+  .lab { grid-template-columns:minmax(0,1fr) 300px; gap:14px; }
+  .controls { padding:18px 17px 14px; }
+  .metrics div { padding:0 10px; }
+  .legend { gap:13px; }
+}
+@media (max-width:900px) {
+  .lab { grid-template-columns:1fr; }
+  .stage { min-height:300px; }
+  .controls section:last-child { grid-column:1/-1; display:grid; grid-template-columns:1fr 1fr; gap:2px 30px; }
+  .controls section:last-child h3 { grid-column:1/-1; }
+  .controls { display:grid; grid-template-columns:1fr 1fr; column-gap:30px; padding:17px 22px; }
+  .controls>.row { grid-column:1/-1; }
+  .controls section+section { margin:0; border:none; }
+  .metrics div { padding:0 16px; }
+  .intro { padding:24px 0 20px; }
+}
+@media (max-width:620px) {
+  nav,main,footer { width:94%; }
+  nav { height:64px; }
+  .brand { font-size:18px; gap:6px; }
+  .brand svg { width:26px; }
+  .buttons { gap:14px; }
+  .buttons .link { font-size:13px; }
+  .buttons a[href="#about"],.primary .open,.primary svg { display:none; }
+  .primary { padding:10px; font-size:12px; gap:5px; }
+  .intro p { font-size:15px; }
+  .toolbar { padding:14px 13px; }
+  h2 { font-size:17px; }
+  #sweep { min-width:120px; padding:9px 10px; font-size:13px; }
+  .legend { padding:0; }
+  .key { gap:5px; }
+  .line { width:15px; }
+  .stage { margin:4px 2px 0; min-height:270px; }
+  .signals { gap:10px; padding:0 10px 8px; }
+  .signals canvas { height:92px; }
+  .signals .row,.signals .legend { font-size:11px; }
+  .signals .legend { gap:8px; }
+  .result { padding:8px 12px; gap:3px 6px; }
+  .result .formula { font-size:17px; width:100%; }
+  .result strong,#led { font-size:13px; }
+  .hint { padding-inline:12px; }
+  .hint { font-size:12px; }
+  .metrics { grid-template-columns:1fr 1fr; gap:14px 0; padding:14px 0; }
+  .metrics div:nth-child(3) { border-left:none; }
+  dd { margin:0; font-size:21px; }
+  .controls,.explain,.controls section:last-child { display:block; }
+  .controls section+section { margin-top:12px; border-top:1px solid var(--line); }
+  .control { margin-top:10px; }
+  .explain { padding:26px 6px; }
+  article+article { margin-top:24px; }
+}
+@media (max-width:365px) {
+  .brand { font-size:16px; }
+  .brand svg { width:20px; }
+  .primary { font-size:11px; padding:9px 7px; }
+  .buttons { gap:8px; }
+  .buttons .link { font-size:12px; }
+  #sweep { min-width:0; white-space:nowrap; font-size:12px; padding:9px 8px; }
+  .toolbar { gap:5px; padding-inline:10px; }
+  .toolbar h2 { font-size:15px; }
+  h1 { font-size:29px; }
+}
+.presets { display:flex; gap:6px; margin:7px 0 10px; }
+.presets button { font-size:12px; padding:7px 5px; flex:1; font-weight:500; }
+.presets button:hover { border-color:var(--wand); }
+.controls .note { color:var(--muted); font-size:13px; line-height:1.5; }
+.maths { padding:30px 0 0; }
+.steps { display:grid; grid-template-columns:1fr 1fr 1fr; gap:26px; padding-block:18px 24px; border-bottom:1px solid var(--line); }
+.steps #split { color:var(--wave); font-variant-numeric:tabular-nums; }
+.steps h3 { color:var(--muted); margin-top:0; }
+.steps p { font-size:14px; color:#b4c1cd; margin-top:8px; }
+.steps .formula { font-size:clamp(18px,1.65vw,23px); }
+.maths h2 { font-size:23px; }
+.formula sub { font-size:.7em; }
+#particles { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.hint .motion { color:#a7d8e8; }
+#airMotion { margin:0; accent-color:var(--wave); }
+footer p { margin-top:5px; color:var(--muted); }
+.explain .formula { margin-top:11px; }
+@media (max-width:900px) {
+  .steps { grid-template-columns:1fr; gap:20px; }
+  .steps .formula { font-size:21px; }
+}
+@media (max-width:480px) {
+  .signals .row { gap:4px; }
+  .productName { display:none; }
+  .line { width:12px; }
+  .signals .key { gap:3px; }
+  .intro p { font-size:14px; }
+  .result strong { font-size:12px; }
+  .intro { padding:17px 0; }
+  .metrics { padding:11px 0; gap:8px 0; }
+  .hint { font-size:11px; }
+}
+@media (max-width:365px) {
+  .signals .line { display:none; }
+  .signals .legend,.signals .row { font-size:10px; }
+  .signals .legend { gap:6px; }
+  #led,.result strong { font-size:11px; }
+}
+@media (min-width:901px) and (max-width:1120px) {
+  .result .formula { width:100%; }
+}
+@media (max-width:900px) and (min-height:720px) {
+  .scope { position:sticky; top:0; z-index:1; }
+  .toolbar { padding:7px 12px; }
+  .signals canvas { height:clamp(78px,10vh,110px); }
+  .stage { min-height:clamp(220px,29vh,290px); }
+  .metrics { padding:7px 0; gap:4px 0; }
+  .metrics dt { font-size:11px; }
+  .metrics dd { font-size:16px; margin:0; }
+  .hint { padding:3px 12px 6px; }
+  .result { padding-block:5px; }
+  .controls { padding:14px 18px; }
+  .controls :is(input,button) { scroll-margin-top:80vh; }
+}
+@media (max-width:480px) {
+  .hint { gap:3px; }
+  .signals .key { white-space:nowrap; }
+  .signals .legend { gap:6px; }
+  .signals .row { min-height:17px; }
+}
+/* A plain directory with a shareable URL, including when opened from disk. */
+#firmware { display:none; min-height:100vh; background:#000; color:white; font:15px/1.6 ui-monospace,monospace; }
+#firmware:target { display:block; }
+#firmware:target ~ :is(header,main,footer) { display:none; }
+#firmware .directory { width:min(960px,92%); margin:auto; padding:28px 0 48px; }
+#firmware a { color:#69acff; text-underline-offset:3px; }
+#firmware a:hover { color:white; }
+#firmware .row { gap:12px 20px; flex-wrap:wrap; }
+#firmware h1 { margin:40px 0 16px; font:700 clamp(20px,4vw,32px)/1.25 ui-monospace,monospace; }
+#firmware p { margin-top:14px; }
+#firmware table { width:100%; margin:26px 0 14px; border-collapse:collapse; text-align:left; }
+#firmware th,#firmware td { padding:10px 0; border-bottom:1px solid #333; }
+#firmware th { border-block:1px solid #777; }
+#firmware :is(th,td):nth-child(2) { text-align:right; padding-right:4%; white-space:nowrap; }
+#firmware td:last-child { color:#ccc; font-size:14px; user-select:all; }
+#firmware tr:hover td { background:#101010; }
+#firmware .build { margin-top:28px; padding-top:18px; border-top:1px solid #777; }
+#firmware code { overflow-wrap:anywhere; }
+@media (max-width:800px) {
+  #firmware { font-size:14px; }
+  #firmware .row { font-size:clamp(12px,3.6vw,14px); }
+  #firmware tr { display:grid; grid-template-columns:1fr auto; padding:9px 0; border-bottom:1px solid #444; }
+  #firmware th,#firmware td,#firmware :is(th,td):nth-child(2) { padding:0; border:0; }
+  #firmware :is(th,td):last-child { grid-column:1/-1; font-size:clamp(11px,3.4vw,12px); overflow-wrap:anywhere; }
+}
 </style>
 </head>
 <body>
-<header><h1>SpectralSWIM</h1><a class="btn primary" href="virtualswim/index.html">Open virtualSWIM</a></header>
-<main>
-  <p>A <a href="https://wearcam.org/swim/">Sequential Wave Imprinting Machine</a> (SWIM), first
-  built by Steve Mann in 1974, is a string of lights waved through the air, that imprints a wave 
-  through persistence of vision. Each light shows how a wave lines up with a reference, so a long-exposure 
-  photo of the lights draws the wave representative of its real position in space.</p>
-  <figure>
-    <img src="swim.gif" width="1152" height="648"
-         alt="Animation: a speaker plays 1 kHz while a wand with a microphone moves away from it. The LED rises when the microphone signal lines up with the speaker reference and falls when they oppose, tracing the sound wave along the scan distance.">
-    <figcaption>How SWIM works (animated illustration, not measured data).</figcaption>
-  </figure>
-  <p>SpectralSWIM is our wand of 36 LEDs that does this for sound. In traditional SWIM mode it compares each
-  mic with a reference tone made inside the wand (no wire from the speaker), so a steady tone at that pitch
-  draws its wave. In spectrum mode it shows the pitches around it, keeps sweeping sounds sharp and
-  colours each pitch by the phase difference between its microphones, a cue to direction.</p>
-  <p><strong>virtualSWIM</strong> shows the spectrum or the two SWIM dots in a browser: live from the wand over USB
-  (Chrome or Edge), or from a recording.</p>
-  <div class="actions">
-    <a class="btn primary" href="virtualswim/index.html">Open virtualSWIM</a>
-    <a class="btn" href="virtualswim/index.html?replay=fixture_synthetic.jsonl">Try synthetic data</a>
+<div id="firmware" role="main" aria-labelledby="directoryTitle" tabindex="-1">
+  <div class="directory">
+    <div class="row">
+      <a href="#home">← SpectralSWIM</a>
+      <a href="virtualswim/index.html">Open virtualSWIM ↗</a>
+    </div>
+    <h1 id="directoryTitle">Index of /spectral_swim/</h1>
+    <p>Firmware for Teensy 4.0 with an SGTL5000 audio codec and a 36-LED NeoPixel WS2812B string on pin 2.
+    Two electret microphones feed the codec’s stereo line input through MCP6002 preamps.</p>
+    <!-- File metadata from git ls-tree -l <revision>:spectral_swim. Update with the revision links. -->
+    <table aria-label="Firmware downloads">
+      <thead><tr><th scope="col">File</th><th scope="col">Size</th><th scope="col">Git blob SHA-1</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><a href="spectral_swim/spectral_swim.ino" download>spectral_swim.ino</a></td>
+          <td title="21,019 bytes">21.02 KB</td>
+          <td>af4463237ad754db98af986c90768927c8c322bd</td>
+        </tr>
+        <tr>
+          <td><a href="spectral_swim/geometry.h" download>geometry.h</a></td>
+          <td title="1,444 bytes">1.44 KB</td>
+          <td>f7e426d57679453a6e1c18194bc4fbbd4a30f130</td>
+        </tr>
+        <tr>
+          <td><a href="spectral_swim/spectral_config.h" download>spectral_config.h</a></td>
+          <td title="12,370 bytes">12.37 KB</td>
+          <td>e81fc19a59fbe2d274c79dc9c8fc813afa9d14ba</td>
+        </tr>
+        <tr>
+          <td><a href="spectral_swim/spectral_dsp.h" download>spectral_dsp.h</a></td>
+          <td title="15,428 bytes">15.43 KB</td>
+          <td>65136c928b902511d4510197891f60b028cc8424</td>
+        </tr>
+        <tr>
+          <td><a href="spectral_swim/spectral_render.h" download>spectral_render.h</a></td>
+          <td title="5,825 bytes">5.83 KB</td>
+          <td>cf07d7ca1e405e4b3ef60db91e8c13f157c6686b</td>
+        </tr>
+        <tr>
+          <td><a href="spectral_swim/spectral_stream.h" download>spectral_stream.h</a></td>
+          <td title="14,135 bytes">14.13 KB</td>
+          <td>4e88fe472256429272ff852bcf1ca97b528f357e</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="row">
+      <span>6 files · 70.22 KB</span>
+      <a href="https://github.com/ar-rav/SpectralSWIM/tree/81392534d030bcc56f2b5ff592bb09695f6d3507/spectral_swim">View source at 81392534 ↗</a>
+    </div>
+    <p class="build">Download the six files into one <code>spectral_swim/</code> folder or
+    <a href="https://github.com/ar-rav/SpectralSWIM/archive/81392534d030bcc56f2b5ff592bb09695f6d3507.zip">download the project ZIP</a>
+    and extract it. Open <code>spectral_swim.ino</code> in the Arduino IDE with Teensyduino 1.62, select Teensy 4.0 and upload.</p>
+    <p>Connect the wand over USB, then open <a href="virtualswim/index.html">virtualSWIM</a>
+    in Chrome or Edge to change settings and view the live signal.</p>
   </div>
-  <p class="dim">Mersivity Symposium, University of Toronto, Fall 2026.</p>
+</div>
+<header id="home">
+  <nav aria-label="Main">
+    <div class="brand">
+      <svg width="35" height="32" viewBox="0 0 35 32" aria-hidden="true">
+        <path d="M2 14v4m5-9v14M12 4v24M17 11v10M22 2v28M27 8v16M32 13v6" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+      </svg>
+      SpectralSWIM
+    </div>
+    <div class="buttons">
+      <a class="link" href="#about">How it works</a>
+      <a class="link" href="#firmware">Firmware</a>
+      <a class="btn primary" href="virtualswim/index.html"><span><span class="open">Open </span>virtualSWIM</span>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 13 13 3M3 3h10v10"/></svg>
+      </a>
+    </div>
+  </nav>
+</header>
+<main>
+  <div class="intro">
+    <h1>See sound in space</h1>
+    <p>Sweep the wand away from a speaker. When the microphone and reference line up, the light rises. When they oppose, it falls.</p>
+  </div>
+  <noscript>
+    <style>.buttons a[href="#about"] { display:none; }</style>
+    <p>Enable JavaScript for the interactive simulation.</p>
+    <img src="swim.gif" width="1152" height="648" style="max-width:100%;height:auto" alt="A moving wand traces the in-phase component of a 1 kHz tone.">
+  </noscript>
+  <div class="lab" id="lab" hidden>
+    <figure class="scope" aria-labelledby="scopeTitle">
+      <div class="row toolbar">
+        <h2 id="scopeTitle">SWIM simulation</h2>
+        <button class="btn" id="sweep" type="button">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><path id="symbol"/></svg>
+          <span id="playText">Sweep wand</span>
+        </button>
+      </div>
+      <div class="signals">
+        <div>
+          <div class="legend">
+            <span class="key ref"><i class="line"></i>Reference <i>r</i></span>
+            <span class="key mic"><i class="line"></i>Mic <i>p/A</i></span>
+          </div>
+          <canvas id="signals" role="img" aria-label="Two cycles of the reference and peak-normalized microphone signals over time"></canvas>
+        </div>
+        <div>
+          <div class="row"><b><span class="productName">Product </span>2<i>pr</i> / Pa</b><span class="key"><i class="line average"></i>Mean <span id="mean"></span></span></div>
+          <canvas id="product" role="img" aria-label="Twice the product of the microphone pressure and reference. Its average sets the LED height."></canvas>
+        </div>
+      </div>
+      <div class="result">
+        <span class="formula"><i>I</i> = 2⟨<span class="mic">p</span> · <span class="ref">r</span>⟩ = <i>A</i> cos Δφ</span>
+        <strong id="calculation"></strong>
+        <span id="led"></span>
+      </div>
+      <div class="stage">
+        <canvas id="particles" aria-hidden="true"></canvas>
+        <canvas id="plot" role="img" aria-label="Bands of compressed air move from a bookshelf speaker toward the microphone on a moving 36-LED wand. The illuminated LEDs leave a trail from zero to the selected distance."></canvas>
+      </div>
+      <figcaption class="hint">
+        <span>Drag the wand to inspect its LED trail.</span>
+        <label class="motion"><input id="airMotion" type="checkbox">Air motion · 2,500× slower</label>
+        <label><input id="compare" type="checkbox">Show 343 m/s prediction</label>
+      </figcaption>
+      <dl class="metrics">
+        <div><dt>Mic − reference</dt><dd id="phase"></dd></div>
+        <div><dt>Lock-in output</dt><dd><span id="pressure"></span> <small>Pa</small></dd></div>
+        <div><dt>Wavelength</dt><dd><span id="length"></span> <small>cm</small></dd></div>
+        <div><dt>Sound speed</dt><dd><span id="speed"></span> <small>m/s</small></dd></div>
+      </dl>
+    </figure>
+    <aside class="controls" aria-label="Simulation controls">
+      <div class="row">
+        <h2>Controls</h2>
+        <button type="button" id="reset" class="btn">
+          <svg width="15" height="15" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><path d="M2 2v5h5M2 7a6 6 0 1 1 1 5"/></svg>
+          Reset
+        </button>
+      </div>
+      <section>
+        <h3>Sound &amp; wand</h3>
+        <div class="control"><div class="row"><label for="frequency">Speaker frequency <span class="unit">/ Hz</span></label><output for="frequency"></output></div>
+          <input id="frequency" type="range" min="200" max="4000" step="10" value="1000"></div>
+        <div class="control"><div class="row"><label for="velocity">Particle velocity <span class="unit">/ mm/s</span></label><output for="velocity"></output></div>
+          <input id="velocity" type="range" min="0" max="3" step="0.05" value="2"></div>
+        <div class="control position"><div class="row"><label for="position">Wand position <span class="unit">/ m</span></label><output for="position" aria-live="off"></output></div>
+          <input id="position" type="range" min="0" max="1.2" step="0.001" value="0.72"></div>
+      </section>
+      <section>
+        <h3>Lock-in reference</h3>
+        <div class="control reference"><div class="row"><label for="offset">Reference phase θ <span class="unit">/ °</span></label><output for="offset"></output></div>
+          <input id="offset" type="range" min="-180" max="180" step="any" value="0"></div>
+        <div class="presets" aria-label="Set phase relative to the microphone">
+          <button type="button" data-angle="0">In step</button>
+          <button type="button" data-angle="90">¼ cycle</button>
+          <button type="button" data-angle="180">Opposed</button>
+        </div>
+        <p class="note">The wand generates its own <span id="refHz"></span> Hz tone. Try these phases at the same spot.</p>
+      </section>
+      <section>
+        <h3>Medium</h3>
+        <div class="control"><div class="row"><label for="temperature">Temperature <span class="unit">/ °C</span></label><output for="temperature"></output></div>
+          <input id="temperature" type="range" min="-40" max="60" step="1" value="35"></div>
+        <div class="control"><div class="row"><label for="density">Air density <span class="unit">/ kg/m³</span></label><output for="density"></output></div>
+          <input id="density" type="range" min="0.5" max="2" step="0.01" value="1.15"></div>
+        <div class="control"><div class="row"><label for="gamma">Adiabatic index <span class="unit">γ</span></label><output for="gamma"></output></div>
+          <input id="gamma" type="range" min="1.1" max="1.67" step="0.01" value="1.4"></div>
+        <div class="control"><div class="row"><label for="gas">Gas constant <span class="unit">/ J/(kg·K)</span></label><output for="gas"></output></div>
+          <input id="gas" type="range" min="180" max="520" step="0.05" value="287.05"></div>
+      </section>
+    </aside>
+  </div>
+  <section class="maths" id="about" hidden>
+    <h2>What the lock-in measures</h2>
+    <div class="steps">
+      <article>
+        <h3>Sound at the microphone</h3>
+        <div class="formula mic"><i>p</i>(<i>t</i>) = <i>A</i> cos(2π<i>ft</i> − 2π<i>x</i>/λ)</div>
+        <p>Sound takes <span id="delay" class="inline"></span> to reach the microphone at <span id="distance" class="inline"></span>.
+        The cyan trace shows the pressure divided by its peak, <i>A</i> = <span id="peak" class="inline"></span>.</p>
+      </article>
+      <article>
+        <h3>Reference inside the wand</h3>
+        <div class="formula ref"><i>r</i>(<i>t</i>) = cos(2π<i>ft</i> + θ)</div>
+        <p>The gold trace keeps the speaker’s frequency as the wand moves. The dots sample both signals at a reference peak. At this position the mic and reference differ by
+        <span id="difference" class="inline"></span>. Changing θ shifts the reference without moving the mic.</p>
+      </article>
+      <article>
+        <h3>Multiply, then average</h3>
+        <div class="formula"><i>I</i> = ⟨2<i>p</i>(<i>t</i>)<i>r</i>(<i>t</i>)⟩ = <i>A</i> cos Δφ</div>
+        <p>The product oscillates at twice the tone frequency around a steady mean. Positive and negative areas cancel
+        at a quarter cycle. The mean sets the light’s height. Zero falls between LEDs 17 and 18.</p>
+        <p id="split" class="mic"></p>
+      </article>
+    </div>
+  </section>
+  <div class="explain">
+    <article>
+      <h2>How the wand draws a wave</h2>
+      <p>Steve Mann built the first <a href="https://wearcam.org/swim/">Sequential Wave Imprinting Machine</a> in 1974.
+      Our wand compares microphone audio with an internal tone. When the two frequencies match, the dot on its 36 LEDs
+      holds still until you move the wand. A long exposure traces the wave through space.</p>
+      <h2>From SWIM to SpectralSWIM</h2>
+      <p>Hold the wand still and whistle. In spectrum mode, each of the 36 LEDs listens for a different frequency.
+      A steady note lights a fixed spot. Raise the pitch and the spot climbs. Whistle louder and it gets brighter.</p>
+      <p>SpectralSWIM can listen to sounds around you without a reference from the source. By default, colour shows the phase
+      difference between the two microphones, a clue to where the sound came from. For fast pitch changes,
+      the wand compares the sound with short digital sweeps called <i>chirplets</i> to keep the spot sharp.</p>
+      <p><a href="virtualswim/index.html">virtualSWIM</a> displays either mode from the wand over USB in Chrome or Edge,
+      or from a recording. <a href="virtualswim/index.html?replay=fixture_synthetic.jsonl">Try synthetic data</a></p>
+    </article>
+    <article id="air" hidden>
+      <h2>What changes with the air?</h2>
+      <div class="formula"><i>c</i> = √(γ<i>RT</i>) &nbsp; · &nbsp; λ = <i>c</i>/<i>f</i> &nbsp; · &nbsp; <i>A</i> = ρ<i>cu</i></div>
+      <p>Temperature <i>T</i> in kelvin, adiabatic index γ and specific gas constant <i>R</i> set the speed.
+      At fixed temperature and peak particle velocity <i>u</i>, denser air raises the pressure amplitude.
+      Static pressure adjusts to ρ<i>RT</i>.</p>
+      <p>The dots in front of the speaker move back and forth. The dense bands travel toward the wand.
+      Motion is magnified and slowed by a factor of 2,500. Peak density change ρ<i>u</i>/<i>c</i> = <span id="compression"></span>.</p>
+      <p>The 343 m/s prediction uses the firmware’s geometry constant. The phase error at the wand is
+      <span id="error" class="inline"></span> (simulation minus prediction). Phase agreement across the scan is <span id="coherence" class="inline"></span>.</p>
+      <details>
+        <summary>Model and LED scale</summary>
+        <p>This simulation uses one plane wave, one microphone and a frequency-matched reference.
+        The lock-in output is the ideal full-cycle mean. The real wand uses a Gaussian window and an adjustable digital scale.
+        Here the LED position is 17.5 × (1 + <i>I</i> / 1 Pa), limited to 0 through 35.
+        Two neighbours share fractional positions.
+        The trail shows a sweep from zero with the current settings.</p>
+        <p>Phase difference Δφ = −2π<i>x</i>/λ − θ, wrapped to ±180°. The optional purple guide holds the amplitude
+        and reference phase fixed. Spatial phase agreement is |sin(<i>b</i>)/<i>b</i>| with <i>b</i> = π<i>fL</i>(1/<i>c</i> − 1/343)
+        over <i>L</i> = 1.2 m. It reaches 100% when the speeds match.</p>
+      </details>
+    </article>
+  </div>
 </main>
+<footer>
+  <div>
+    <span>Mersivity Symposium · University of Toronto · Fall 2026</span>
+    <p>© 2026 Arnav Ravi and Team. This page, the <a href="#firmware">firmware</a> and virtualSWIM are licensed under the
+      <a href="https://github.com/ar-rav/SpectralSWIM/blob/main/LICENSE">MIT License</a>.</p>
+  </div>
+  <a href="virtualswim/index.html">Open virtualSWIM →</a>
+</footer>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const inputs = [...document.querySelectorAll('input[type=range]')];
+const value = id => byId(id).valueAsNumber;
+const canvas = byId('plot');
+const motion = byId('airMotion');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const tau = 2 * Math.PI;
+const scan = Number(byId('position').max);
+const fixedSpeed = 343;
+const ledCount = 36;
+const wave = '#56e2f6', ref = '#ffcc76', guide = '#c3a2ff', muted = '#a4b5c5';
+let model, left, right, animation, playing, previousTime, sweepPosition;
+const wrap = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
+const degrees = angle => wrap(angle) * 360 / tau;
+const signed = (n, digits) => {
+  const rounded = Number(n.toFixed(digits));
+  return (rounded > 0 ? '+' : '') + rounded.toFixed(digits);
+};
+
+function calculate() {
+  const f = value('frequency');
+  const speed = Math.sqrt(value('gamma') * value('gas') * (273.15 + value('temperature')));
+  const amplitude = value('density') * speed * value('velocity') / 1000;
+  const k = tau * f / speed;
+  const fixedK = tau * f / fixedSpeed;
+  const b = (fixedK - k) * scan / 2;
+  const coherence = Math.abs(b) < 1e-8 ? 1 : Math.abs(Math.sin(b) / b);
+  return {f, speed, amplitude, k, fixedK, coherence, theta: value('offset') * tau / 360};
+}
+
+function showValue(input) {
+  // Preserve exact reference offsets for the phase buttons, even between displayed tenths.
+  const decimals = input.id === 'offset' ? 1 : (input.step.split('.')[1] || '').length;
+  document.querySelector(`output[for="${input.id}"]`).textContent = input.valueAsNumber.toFixed(decimals);
+  const fraction = (input.valueAsNumber - Number(input.min)) / (input.max - input.min);
+  input.style.setProperty('--fill', (fraction * 100) + '%');
+}
+
+function updateMedium() {
+  model = calculate();
+  const {f, speed, amplitude, coherence} = model;
+  byId('refHz').textContent = f;
+  byId('speed').textContent = speed.toFixed(1);
+  byId('length').textContent = (100 * speed / f).toFixed(1);
+  byId('peak').textContent = amplitude.toFixed(3) + ' Pa';
+  byId('compression').textContent = (1e6 * amplitude / speed ** 2).toFixed(2) + ' mg/m³';
+  byId('coherence').textContent = amplitude ? (100 * coherence).toFixed(1) + '%' : '—';
+  updatePosition();
+  refreshAir();
+}
+
+// Match the firmware's split between adjacent LEDs, here with a fixed 1 Pa full scale.
+function ledPosition(pressure) {
+  return (ledCount - 1) * (1 + Math.max(-1, Math.min(1, pressure))) / 2;
+}
+function inPhase(x, k = model.k) {
+  return model.amplitude * Math.cos(-k * x - model.theta);
+}
+function updatePosition() {
+  const x = value('position');
+  const {amplitude, theta, k, fixedK, speed} = model;
+  const phase = degrees(-k * x - theta);
+  const pressure = inPhase(x);
+  const led = ledPosition(pressure);
+  const angle = amplitude ? signed(phase, 1) + '°' : '—';
+  showValue(byId('position'));
+  byId('phase').textContent = angle;
+  byId('difference').textContent = amplitude ? angle : 'an undefined phase at zero amplitude';
+  byId('pressure').textContent = signed(pressure, 3);
+  byId('mean').textContent = signed(pressure, 2);
+  byId('delay').textContent = (1000 * x / speed).toFixed(2) + ' ms';
+  byId('distance').textContent = x.toFixed(3) + ' m';
+  byId('error').textContent = amplitude ? signed(degrees((fixedK - k) * x), 1) + '°' : '—';
+  byId('calculation').textContent = amplitude
+    ? amplitude.toFixed(3) + ' Pa × cos(' + angle + ') = ' + signed(pressure, 3) + ' Pa'
+    : 'Silent mic · 0.000 Pa';
+  const lo = Math.floor(led);
+  const upperShare = Math.round((led - lo) * 100);
+  const single = upperShare === 0 || upperShare === 100;
+  const rows = single ? 'LED ' + Math.round(led) : 'LEDs ' + lo + ' + ' + (lo + 1);
+  byId('led').textContent = '→ ' + rows;
+  byId('split').textContent = single
+    ? rows + ' takes all the light.' + (Math.abs(pressure) > 1 ? ' The output is clipped at the strip end.' : '')
+    : 'LED ' + lo + ' gets ' + (100 - upperShare) + '% of the light and LED ' + (lo + 1) + ' gets ' + upperShare + '%.';
+
+  if (!canvas.clientWidth) return;
+  drawSignals(x, pressure);
+  drawScan(x, led);
+}
+
+function surface(id) {
+  const el = byId(id);
+  const w = el.clientWidth, h = el.clientHeight;
+  const ratio = Math.min(window.devicePixelRatio || 1, 3);
+  if (el.width !== Math.round(w * ratio) || el.height !== Math.round(h * ratio)) {
+    el.width = Math.round(w * ratio);
+    el.height = Math.round(h * ratio);
+  }
+  const ctx = el.getContext('2d');
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  ctx.font = (w < 310 ? '10' : '12') + 'px "Noto Sans", sans-serif';
+  return {ctx, w, h};
+}
+function label(ctx, text, x, y, align = 'left', color = muted) {
+  ctx.textAlign = align;
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y);
+}
+function line(ctx, x1, y1, x2, y2, color, thickness = 1) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = thickness;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+}
+
+// Show the same two periods on both scopes. Only the upper-left mic trace is normalized.
+function drawSignals(x, pressure) {
+  const {f, amplitude, k, theta} = model;
+  const mic = t => amplitude ? Math.cos(t - k * x) : 0;
+  const reference = t => Math.cos(t + theta);
+  for (const id of ['signals', 'product']) {
+    const {ctx, w, h} = surface(id);
+    const mid = (h - 15) / 2, half = mid - 9;
+    const span = w - 4;
+    for (let i = 0; i <= 8; i++) {
+      const px = 2 + span * i / 8;
+      line(ctx, px, 5, px, h - 18, '#22303e');
+    }
+    line(ctx, 2, mid, w - 2, mid, '#536170');
+    label(ctx, '0', 1, h - 2);
+    label(ctx, 'Time / ms', w / 2, h - 2, 'center');
+    label(ctx, String(Number((2000 / f).toFixed(3))), w - 1, h - 2, 'right');
+    function curve(signal, color, thickness) {
+      ctx.beginPath();
+      for (let i = 0; i <= span; i++) {
+        const t = 2 * tau * i / span;
+        ctx.lineTo(2 + i, mid - half * signal(t));
+      }
+      ctx.lineWidth = thickness;
+      ctx.strokeStyle = color;
+      ctx.stroke();
+    }
+    // Probe both inputs at a positive reference peak within the two-cycle window.
+    const probe = tau - theta;
+    const probeX = 2 + span * probe / (2 * tau);
+    line(ctx, probeX, 5, probeX, h - 18, '#627581');
+    function marker(v, color, radius) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(probeX, mid - half * v, radius, 0, tau);
+      ctx.fill();
+    }
+    if (id === 'signals') {
+      curve(mic, wave, 2.8);
+      ctx.setLineDash([6, 4]);
+      curve(reference, ref, 2);
+      ctx.setLineDash([]);
+      marker(mic(probe), wave, 4.5);
+      marker(1, ref, 3);
+    } else {
+      const full = 2 * Math.max(1, amplitude);
+      const product = t => 2 * amplitude * mic(t) * reference(t) / full;
+      for (let i = 0; i <= span; i++) {
+        const v = product(2 * tau * i / span);
+        ctx.fillStyle = v >= 0 ? '#56e2f642' : '#ff887d5c';
+        ctx.fillRect(2 + i, mid, 1, -half * v);
+      }
+      curve(product, '#c1ceda', 1.5);
+      const average = mid - half * pressure / full;
+      ctx.setLineDash([4, 3]);
+      line(ctx, 2, average, w - 2, average, '#fff', 1.8);
+      marker(product(probe), '#e9f6ff', 3);
+      ctx.setLineDash([]);
+    }
+  }
+}
+
+// The cabinet and the LED cart share the same linework. The woofer sits on
+// the centreline of the travelling pressure field.
+function speaker(ctx, mid) {
+  const size = left / 110;
+  ctx.save();
+  ctx.translate(left - 14 * size, mid);
+  ctx.scale(size, size);
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = '#94a9ba';
+  ctx.lineJoin = 'round';
+  ctx.fillStyle = '#15222e';
+  ctx.beginPath();
+  ctx.moveTo(-82, -64);
+  ctx.lineTo(-26, -72);
+  ctx.lineTo(0, -66);
+  ctx.lineTo(0, 30);
+  ctx.lineTo(-56, 34);
+  ctx.lineTo(-82, 28);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-82, -64);
+  ctx.lineTo(-56, -58);
+  ctx.lineTo(0, -66);
+  ctx.lineTo(0, 30);
+  ctx.lineTo(-56, 34);
+  ctx.lineTo(-56, -58);
+  ctx.fillStyle = '#080f16';
+  ctx.fill();
+  ctx.stroke();
+  function ring(y, radius, fill, edge) {
+    ctx.beginPath();
+    ctx.ellipse(-27, y, radius * .89, radius, 0, 0, tau);
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = edge;
+    ctx.fill();
+    ctx.stroke();
+  }
+  ring(-42, 11, '#15222e', '#8299ac');
+  ring(-42, 5, '#3b4d5c', '#c6d1d9');
+  ring(0, 25, '#233340', '#bccbd5');
+  ring(0, 20, '#0b151f', '#617787');
+  ring(0, 8, '#283a48', '#9db1c0');
+  for (const x of [-73, -49, -10]) {
+    const y = x === -49 ? 35 : 31;
+    line(ctx, x, y, x + 6, y, '#768a9d', 3);
+  }
+  ctx.restore();
+  label(ctx, 'Speaker', left / 2, mid + 39 * size + 13, 'center', '#dce7ed');
+  label(ctx, model.f + ' Hz', left / 2, mid + 39 * size + 29, 'center');
+}
+
+function drawScan(x, led) {
+  const {ctx, w, h} = surface('plot');
+  const compact = w < 520;
+  ctx.font = (compact ? '10' : '12') + 'px "Noto Sans", sans-serif';
+  left = Math.min(132, Math.max(70, w * .17));
+  right = w - (compact ? 16 : 30);
+  const span = right - left;
+  const top = 48, bottom = h - 73, mid = (top + bottom) / 2;
+  const pitch = (bottom - top) / (ledCount - 1);
+  const px = left + span * x / scan;
+  const y = index => bottom - index * pitch;
+  const rail = bottom + 30;
+  speaker(ctx, mid);
+  ctx.setLineDash([4, 5]);
+  line(ctx, left, mid, right, mid, '#465462');
+  ctx.setLineDash([]);
+  line(ctx, left, rail, right, rail, '#758494', 2);
+  const ticks = compact ? 4 : 6;
+  for (let i = 0; i <= 4 * ticks; i++) {
+    const mark = left + span * i / (4 * ticks);
+    line(ctx, mark, rail, mark, rail + (i % 4 ? 4 : 8), '#8497a6');
+    if (!(i % 4)) label(ctx, (scan * i / (4 * ticks)).toFixed(1), mark, rail + 21, 'center');
+  }
+  label(ctx, 'Scan distance / m', left + span / 2, h - 3, 'center');
+  const period = span * tau / (model.k * scan);
+  if (period <= span && period > 36) {
+    const end = left + period;
+    line(ctx, left, 15, end, 15, '#8fa5b8');
+    for (const mark of [left, end]) line(ctx, mark, 12, mark, 20, '#8fa5b8');
+    const caption = period > 136 ? 'λ = ' + (tau / model.k).toFixed(3) + ' m' : 'λ';
+    const centre = left + period / 2;
+    ctx.fillStyle = '#0e161f';
+    const size = ctx.measureText(caption).width + 10;
+    ctx.fillRect(centre - size / 2, 6, size, 18);
+    label(ctx, caption, centre, 19, 'center', '#dce7ed');
+  }
+
+  if (byId('compare').checked) {
+    ctx.strokeStyle = guide;
+    ctx.setLineDash([4, 5]);
+    ctx.beginPath();
+    for (let i = 0; i <= span; i++) {
+      ctx.lineTo(left + i, y(ledPosition(inPhase(scan * i / span, model.fixedK))));
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Draw the exposure as separate samples on the 36 physical rows. Each column
+  // splits light between the same two neighbours as the current wand position.
+  function expose(column, position, size) {
+    const lo = Math.floor(position);
+    for (let row = lo; row <= Math.min(ledCount - 1, lo + 1); row++) {
+      const light = 1 - Math.abs(position - row);
+      if (light <= 0) continue;
+      ctx.globalAlpha = Math.sqrt(light);
+      ctx.fillStyle = wave;
+      ctx.fillRect(column - size / 2, y(row) - pitch * .34, size, pitch * .68);
+    }
+    ctx.globalAlpha = 1;
+  }
+  const spacing = Math.min(compact ? 2.6 : 5, period / 18);
+  for (let dx = 0; dx < px - left - 5; dx += spacing) {
+    expose(left + dx, ledPosition(inPhase(scan * dx / span)), spacing * .78);
+  }
+
+  // Wand, microphone capsule and roller base.
+  ctx.fillStyle = '#060b11';
+  ctx.strokeStyle = '#617787';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(px - 7, top - 7, 14, bottom - top + 21, 4);
+  ctx.fill();
+  ctx.stroke();
+  for (let i = 0; i < ledCount; i++) {
+    ctx.fillStyle = '#354553';
+    ctx.fillRect(px - 3, y(i) - pitch * .28, 6, pitch * .56);
+  }
+  // The brightest pair sits in a halo, separate from the dimmer exposure.
+  const halo = ctx.createRadialGradient(px, y(led), 0, px, y(led), 16);
+  halo.addColorStop(0, '#70f6ff9c');
+  halo.addColorStop(1, '#42e8ff00');
+  ctx.fillStyle = halo;
+  ctx.fillRect(px - 16, y(led) - 16, 32, 32);
+  ctx.shadowColor = wave;
+  ctx.shadowBlur = 10;
+  expose(px, led, 11);
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#263745';
+  ctx.beginPath();
+  ctx.roundRect(px - 9, top - 20, 18, 12, 4);
+  ctx.fill();
+  ctx.stroke();
+  for (const dx of [-4, 0, 4]) line(ctx, px + dx, top - 17, px + dx, top - 11, '#b5c7d4');
+  ctx.fillStyle = '#778e9e';
+  ctx.fillRect(px - 13, bottom + 14, 26, 6);
+  for (const dx of [-8, 8]) {
+    ctx.beginPath();
+    ctx.arc(px + dx, bottom + 24, 3.5, 0, tau);
+    ctx.fill();
+  }
+  const align = px + 98 < right ? 'left' : 'right';
+  const side = align === 'left' ? 15 : -15;
+  label(ctx, 'Mic · ' + x.toFixed(3) + ' m', px + side, top - 10, align, '#e1ebf2');
+  const difference = Math.abs(degrees(-model.k * x - model.theta));
+  let state = '';
+  if (!model.amplitude) state = 'Silent';
+  else if (difference < 12) state = 'In step';
+  else if (difference > 168) state = 'Opposed';
+  else if (Math.abs(difference - 90) < 9) state = '¼ cycle';
+  if (state) {
+    const tag = align === 'left' ? px + 13 : px - 13 - ctx.measureText(state).width;
+    ctx.fillStyle = '#0c141c';
+    ctx.fillRect(tag - 3, y(led) - 10, ctx.measureText(state).width + 6, 20);
+    label(ctx, state, tag, y(led) + 4, 'left', '#dafaff');
+  }
+}
+
+// Air oscillates locally while the compression pattern travels to the right.
+// The visual time scale only affects the air. A matched lock-in removes the carrier.
+let airPhase = 0, airFrame, lastAirTime;
+function drawParticles() {
+  const {ctx, h} = surface('particles');
+  const {amplitude, speed, k} = model;
+  if (!amplitude) return;
+  const mid = (48 + h - 73) / 2;
+  const span = right - left;
+  const start = left - 15 * left / 110;
+  const pitch = span < 350 ? 3 : 4;
+  const contrast = .85 * Math.tanh(160000 * amplitude / speed ** 2);
+  const displacement = contrast * span / (scan * k);
+  const radius = Math.min((h - 121) * .43, span * .16);
+  const rows = Math.ceil(radius / pitch);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(start, mid - radius, right - start, 2 * radius);
+  ctx.clip();
+  ctx.fillStyle = '#8fdbef';
+  for (let col = -Math.ceil((left - start + displacement) / pitch); col * pitch <= span + displacement; col++) {
+    const rest = col * pitch;
+    const angle = k * scan * rest / span - airPhase;
+    const px = left + rest - displacement * Math.sin(angle);
+    if (px < start || px > right) continue;
+    const strength = .28 + .21 * contrast * Math.cos(angle);
+    const extent = Math.min(radius, left * .21 + (px - start) * .22);
+    for (let row = -rows; row <= rows; row++) {
+      const dy = row * pitch;
+      if (Math.abs(dy) >= extent) continue;
+      ctx.globalAlpha = strength * (1 - (dy / extent) ** 2);
+      ctx.fillRect(px, mid + dy, 1.6, 1.6);
+    }
+  }
+  ctx.restore();
+}
+
+function animateAir(time) {
+  const dt = lastAirTime === undefined ? 0 : Math.min(100, time - lastAirTime);
+  lastAirTime = time;
+  airPhase = (airPhase + tau * model.f * dt / (1000 * 2500)) % tau;
+  drawParticles();
+  airFrame = requestAnimationFrame(animateAir);
+}
+
+function refreshAir() {
+  cancelAnimationFrame(airFrame);
+  lastAirTime = undefined;
+  if (!canvas.clientWidth) return;
+  drawParticles();
+  if (motion.checked && model.amplitude) airFrame = requestAnimationFrame(animateAir);
+}
+
+function animate(time) {
+  if (!playing || !canvas.clientWidth) return;
+  const elapsed = previousTime === undefined ? 0 : Math.min(100, time - previousTime);
+  previousTime = time;
+  // Keep sub-millimetre travel and briefly hold the completed exposure between passes.
+  sweepPosition += elapsed * scan / 14000;
+  if (sweepPosition > scan * 1.1) sweepPosition = 0;
+  byId('position').value = Math.min(scan, sweepPosition);
+  updatePosition();
+  animation = requestAnimationFrame(animate);
+}
+function play(run) {
+  playing = run;
+  cancelAnimationFrame(animation);
+  byId('playText').textContent = run ? 'Pause sweep' : 'Sweep wand';
+  byId('symbol').setAttribute('d', run ? 'M2 2h4v10H2zm6 0h4v10H8z' : 'M3 1 13 7 3 13Z');
+  previousTime = undefined;
+  if (run) {
+    sweepPosition = value('position') === scan ? 0 : value('position');
+    animation = requestAnimationFrame(animate);
+  }
+}
+function place(event) {
+  const local = event.clientX - canvas.getBoundingClientRect().left;
+  byId('position').value = scan * (local - left) / (right - left);
+  updatePosition();
+}
+canvas.addEventListener('pointerdown', event => {
+  if (!event.isPrimary || event.button !== 0) return;
+  play(false);
+  canvas.setPointerCapture(event.pointerId);
+  place(event);
+});
+canvas.addEventListener('pointermove', event => {
+  if (canvas.hasPointerCapture(event.pointerId)) place(event);
+});
+inputs.forEach(input => {
+  input.addEventListener('input', () => {
+    play(false);
+    showValue(input);
+    if (input.id === 'position') updatePosition();
+    else updateMedium();
+  });
+});
+for (const button of document.querySelectorAll('[data-angle]')) {
+  button.onclick = () => {
+    play(false);
+    const offset = byId('offset');
+    offset.value = degrees(-model.k * value('position') - Number(button.dataset.angle) * tau / 360);
+    showValue(offset);
+    updateMedium();
+  };
+}
+byId('compare').onchange = updatePosition;
+motion.onchange = refreshAir;
+byId('sweep').onclick = () => play(!playing);
+function reset() {
+  play(false);
+  byId('compare').checked = false;
+  motion.checked = !reducedMotion.matches;
+  airPhase = 0;
+  for (const input of inputs) {
+    input.value = input.defaultValue;
+    showValue(input);
+  }
+  updateMedium();
+}
+byId('reset').onclick = reset;
+byId('lab').hidden = byId('about').hidden = byId('air').hidden = false;
+reset();
+// Stop both animation loops while the directory hides the simulation.
+const observer = new ResizeObserver(() => {
+  cancelAnimationFrame(animation);
+  if (playing && canvas.clientWidth) {
+    previousTime = undefined;
+    animation = requestAnimationFrame(animate);
+  }
+  updatePosition();
+  refreshAir();
+});
+for (const el of document.querySelectorAll('canvas')) observer.observe(el);
+document.fonts.ready.then(updatePosition);
+if (!reducedMotion.matches) play(true);
+</script>
 </body>
 </html>

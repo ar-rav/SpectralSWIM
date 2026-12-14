@@ -34,6 +34,7 @@
         <input id="file" type="file" accept=".jsonl,.txt,.log,application/json"></label>
       <button id="pause" disabled>Pause</button>
       <button id="restart" disabled>Restart</button>
+      <button id="swimDemo" type="button">Traditional SWIM demo</button>
     </div>
     <div class="group expo-only">
       <button id="camera">Start camera</button>
@@ -113,6 +114,7 @@
 <script src="decoder.js"></script>
 <script src="exposure.js"></script>
 <script src="settings.js"></script>
+<script src="fixture_swim.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -189,8 +191,12 @@ function addFrame(f) {
 // ---------------------------------------------------------------- legend
 const hueCss = h => `rgb(${VS.hsvToRgb(h, 1, 1).join(',')})`;
 function setLegend(c) {
-  if (!c) { $('mode').textContent = '—'; $('modesub').textContent = '';
-    $('legend').innerHTML = '<div class="note">Appears once data arrives.</div>'; return; }
+  if (!c) {
+    for (const el of document.querySelectorAll('.spectrum-key')) el.hidden = false;
+    $('mode').textContent = '—'; $('modesub').textContent = '';
+    $('legend').innerHTML = '<div class="note">Appears once data arrives.</div>';
+    return;
+  }
   for (const el of document.querySelectorAll('.spectrum-key')) el.hidden = c.mode === 'swim';   // spectrum plot keys
   if (c.mode === 'swim') {
     const ref = f => f > 0 ? `${f.toFixed(3)} Hz` : 'off';
@@ -567,8 +573,11 @@ $('pause').onclick = () => {
   if (paused) pausedAtMs = performance.now(); else replayStartMs += performance.now() - pausedAtMs;
 };
 $('restart').onclick = restartReplay;
-const qp = new URLSearchParams(location.search).get('replay');   // ?replay=<file> when served over http
-if (qp) fetch(qp, {cache: 'no-store'}).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })
+$('swimDemo').onclick = () => loadReplay(VSSwimFixture, 'Traditional SWIM demo');
+const params = new URLSearchParams(location.search);
+const qp = params.get('replay');   // ?replay=<file> when served over http
+if (params.get('demo') === 'swim') $('swimDemo').click();
+else if (qp) fetch(qp, {cache: 'no-store'}).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })
   .then(t => loadReplay(t, qp)).catch(e => { $('msg').textContent = `Could not load ${qp}: ${e.message}`; });
 
 // ---------------------------------------------------------------- live (Web Serial)

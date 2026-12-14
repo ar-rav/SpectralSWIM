@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>SpectralSWIM · Sound in space</title>
+<title>Sequential Wave Imprinting Machine</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Sweep a virtual LED wand through a sound wave. Explore how frequency, temperature and air density shape a SWIM trace.">
 <link rel="preload" href="virtualswim/fonts/NotoSans-subset.woff2" as="font" type="font/woff2" crossorigin>
@@ -18,11 +18,9 @@
 body { margin:0; background:#070b10; color:var(--ink); font:400 16px/1.55 "Noto Sans",sans-serif; }
 header { border-bottom:1px solid var(--line); }
 nav,main,footer { width:min(1240px,92%); margin:auto; }
-nav,.row,.key,.brand,.btn,.buttons,.legend,.link,footer { display:flex; align-items:center; }
-nav,.row,footer { justify-content:space-between; }
-nav { height:76px; }
-.brand { gap:11px; font-size:22px; letter-spacing:-.8px; font-weight:700; }
-.brand svg { color:var(--wave); }
+nav,.row,.key,.btn,.buttons,.legend,.link,footer { display:flex; align-items:center; }
+.row,footer { justify-content:space-between; }
+nav { min-height:76px; justify-content:flex-end; }
 button,a,input,summary { -webkit-tap-highlight-color:transparent; }
 a { color:var(--wave); text-underline-offset:4px; }
 a:hover { color:white; }
@@ -94,7 +92,9 @@ input[type=range]::-moz-range-thumb { width:14px; height:14px; border:none; bord
 input[type=range]:hover::-webkit-slider-thumb { box-shadow:0 0 0 5px #ffffff18; }
 .explain { padding:36px 0; display:grid; grid-template-columns:1fr 1fr; gap:5%; scroll-margin-top:10px; }
 .explain h2 { font-size:23px; margin-bottom:12px; }
-.explain p + h2 { margin-top:24px; }
+.project { border-top:1px solid var(--line); }
+.project figure img { display:block; width:100%; height:auto; border-radius:8px; }
+.project figcaption { margin-top:8px; color:var(--muted); font-size:14px; }
 .explain p,details { color:#b4c1cd; margin-top:10px; font-size:15px; line-height:1.7; }
 .inline { color:var(--ink); white-space:nowrap; }
 summary { cursor:pointer; color:var(--wave); width:fit-content; }
@@ -119,9 +119,7 @@ footer { border-top:1px solid var(--line); padding:22px 0 35px; gap:15px; color:
 }
 @media (max-width:620px) {
   nav,main,footer { width:94%; }
-  nav { height:64px; }
-  .brand { font-size:18px; gap:6px; }
-  .brand svg { width:26px; }
+  nav { min-height:64px; }
   .buttons { gap:14px; }
   .buttons .link { font-size:13px; }
   .buttons a[href="#about"],.primary .open,.primary svg { display:none; }
@@ -150,11 +148,10 @@ footer { border-top:1px solid var(--line); padding:22px 0 35px; gap:15px; color:
   .controls section+section { margin-top:12px; border-top:1px solid var(--line); }
   .control { margin-top:10px; }
   .explain { padding:26px 6px; }
+  .project figure { margin-top:16px; }
   article+article { margin-top:24px; }
 }
 @media (max-width:365px) {
-  .brand { font-size:16px; }
-  .brand svg { width:20px; }
   .primary { font-size:11px; padding:9px 7px; }
   .buttons { gap:8px; }
   .buttons .link { font-size:12px; }
@@ -255,7 +252,7 @@ footer p { margin-top:5px; color:var(--muted); }
 <div id="firmware" role="main" aria-labelledby="directoryTitle" tabindex="-1">
   <div class="directory">
     <div class="row">
-      <a href="#home">← SpectralSWIM</a>
+      <a href="#home">← Back to SWIM</a>
       <a href="virtualswim/index.html">Open virtualSWIM ↗</a>
     </div>
     <h1 id="directoryTitle">Index of /spectral_swim/</h1>
@@ -310,12 +307,6 @@ footer p { margin-top:5px; color:var(--muted); }
 </div>
 <header id="home">
   <nav aria-label="Main">
-    <div class="brand">
-      <svg width="35" height="32" viewBox="0 0 35 32" aria-hidden="true">
-        <path d="M2 14v4m5-9v14M12 4v24M17 11v10M22 2v28M27 8v16M32 13v6" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
-      </svg>
-      SpectralSWIM
-    </div>
     <div class="buttons">
       <a class="link" href="#about">How it works</a>
       <a class="link" href="#firmware">Firmware</a>
@@ -327,7 +318,7 @@ footer p { margin-top:5px; color:var(--muted); }
 </header>
 <main>
   <div class="intro">
-    <h1>See sound in space</h1>
+    <h1>Sequential Wave Imprinting Machine</h1>
     <p>Sweep the wand away from a speaker. When the microphone and reference line up, the light rises. When they oppose, it falls.</p>
   </div>
   <noscript>
@@ -451,14 +442,8 @@ footer p { margin-top:5px; color:var(--muted); }
       <p>Steve Mann built the first <a href="https://wearcam.org/swim/">Sequential Wave Imprinting Machine</a> in 1974.
       Our wand compares microphone audio with an internal tone. When the two frequencies match, the dot on its 36 LEDs
       holds still until you move the wand. A long exposure traces the wave through space.</p>
-      <h2>From SWIM to SpectralSWIM</h2>
-      <p>Hold the wand still and whistle. In spectrum mode, each of the 36 LEDs listens for a different frequency.
-      A steady note lights a fixed spot. Raise the pitch and the spot climbs. Whistle louder and it gets brighter.</p>
-      <p>SpectralSWIM can listen to sounds around you without a reference from the source. By default, colour shows the phase
-      difference between the two microphones, a clue to where the sound came from. For fast pitch changes,
-      the wand compares the sound with short digital sweeps called <i>chirplets</i> to keep the spot sharp.</p>
-      <p><a href="virtualswim/index.html">virtualSWIM</a> displays either mode from the wand over USB in Chrome or Edge,
-      or from a recording. <a href="virtualswim/index.html?replay=fixture_synthetic.jsonl">Try synthetic data</a></p>
+      <p><a href="virtualswim/index.html?demo=swim">Replay the traditional SWIM demo</a> to see the two microphone
+      traces as a simulated wand moves through a steady tone.</p>
     </article>
     <article id="air" hidden>
       <h2>What changes with the air?</h2>
@@ -483,6 +468,23 @@ footer p { margin-top:5px; color:var(--muted); }
       </details>
     </article>
   </div>
+  <section class="explain project" aria-labelledby="spectral-title">
+    <article>
+      <h2 id="spectral-title">SpectralSWIM</h2>
+      <p>Hold the wand still and whistle. In spectrum mode, each of the 36 LEDs listens for a different frequency.
+      A steady note lights a fixed spot. Raise the pitch and the spot climbs. Whistle louder and it gets brighter.</p>
+      <p>SpectralSWIM can listen to sounds around you without a reference from the source. By default, colour shows the phase
+      difference between the two microphones, a clue to where the sound came from. For fast pitch changes,
+      the wand compares the sound with short digital sweeps called <i>chirplets</i> to keep the spot sharp.</p>
+      <p><a href="virtualswim/index.html">virtualSWIM</a> displays either mode from the wand over USB in Chrome or Edge,
+      or from a recording. <a href="virtualswim/index.html?replay=fixture_synthetic.jsonl">Replay the spectrum demo</a></p>
+    </article>
+    <figure>
+      <img src="spectralswim-demo.gif" width="600" height="302" loading="lazy"
+        alt="One LED band holds at a steady pitch and climbs as the pitch rises, leaving a trace of frequency over time">
+      <figcaption>Synthetic spectrum demo. A steady pitch lights one band. A rising pitch moves the light up the strip.</figcaption>
+    </figure>
+  </section>
 </main>
 <footer>
   <div>

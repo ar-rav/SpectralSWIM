@@ -3,7 +3,7 @@
 **A SWIM that listens.** SpectralSWIM is a stick of 36 LEDs that shows the spectrum of any
 sound around it. It keeps sweeping sounds sharp and colours each pitch by the phase difference between the microphones, a cue to direction. A browser viewer, **virtualSWIM**, shows the same picture on a laptop.
 
-[Open virtualSWIM](https://ar-rav.github.io/SpectralSWIM/virtualswim/) · [Try the synthetic demo](https://ar-rav.github.io/SpectralSWIM/virtualswim/?replay=fixture_synthetic.jsonl)
+[Open virtualSWIM](https://ar-rav.github.io/SpectralSWIM/virtualswim/) · [Replay the traditional SWIM demo](https://ar-rav.github.io/SpectralSWIM/virtualswim/?demo=swim) · [Replay the spectrum demo](https://ar-rav.github.io/SpectralSWIM/virtualswim/?replay=fixture_synthetic.jsonl)
 
 University of Toronto, Fall 2026.
 Team: Arnav Ravi, Marius Frouin, Audita Ahmed, Gabriel Portron.

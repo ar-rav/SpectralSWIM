@@ -60,6 +60,34 @@ check(marks.length >= 10 && marks.every((f, i) => f.tm.s === (i + 1) * fs0 && Ma
 check(marks.every(f => f.tm.major === ((f.tm.s / fs0) % 5 === 0)) && marks.some(f => f.tm.major),
       'every 5th ruler mark is major');
 check(cfgs.every(c => c.flash === 1 && c.flashMajor === 5) && !frames.some(f => f.ind), 'cfg carries the ruler; no preset indicator');
+// Decode the bundled demo through the same stream path as the spectrum fixture.
+{
+  const fixture = fs.readFileSync(path.join(__dirname, 'fixture_swim.js'), 'utf8');
+  const replay = require('node:vm').runInNewContext(fixture + '\nVSSwimFixture');
+  const decoder = new VSDecoder(), dots = [];
+  let hasGap = false;
+  for (const line of replay.split('\n')) for (const event of decoder.feed(line)) {
+    if (event.type === 'frame') dots.push(event.frame);
+    if (event.type === 'gap') hasGap = true;
+  }
+  const c = dots[0]?.cfg;
+  check(c?.mode === 'swim' && c.src === 'synthetic' && c.ref.every(f => f === 2000),
+        'traditional demo uses two matched 2 kHz references and is labelled synthetic');
+  check(dots.length > 570 && !hasGap && !decoder.bad && dots.every((f, i) =>
+        f.sw?.every(Boolean) && (i === 0 || f.s - dots[i - 1].s === c.hop)),
+        'traditional demo has both dots and consecutive stream columns');
+  const traceError = Math.max(...dots.map(({s, sw}) => {
+    const cycles = 0.125 + 0.6 * Math.max(0, Math.min(5.5, s / c.fs - 0.75));
+    const offset = c.ref[0] * c.d / c.c;
+    return Math.max(...sw.map(([inPhase], ch) =>
+      Math.abs(inPhase - 0.8 * Math.cos(2 * Math.PI * (cycles + ch * offset)))));
+  }));
+  check(traceError < 0.01, 'holding and moving the simulated wand produce the expected in-phase traces');
+  check(dots.some(({rgb}) => rgb.some((v, i) => v > 0 && i % 3 === 0)) &&
+        dots.some(({rgb}) => rgb.some((v, i) => v > 0 && i % 3 === 2)),
+        'traditional demo carries red and blue dots from the firmware renderer');
+}
+
 // Old recordings (preset firmware) still replay: ind marks the preset indicator, no ruler.
 {
   const old = JSON.parse(lines.find(l => l.startsWith('{"t":"cfg"')));

@@ -110,7 +110,7 @@ footer { border-top:1px solid var(--line); padding:22px 0 35px; gap:15px; color:
   .lab { grid-template-columns:1fr; }
   .stage { min-height:300px; }
   .controls section:last-child { grid-column:1/-1; display:grid; grid-template-columns:1fr 1fr; gap:2px 30px; }
-  .controls section:last-child h3 { grid-column:1/-1; }
+  .controls section:last-child :is(h3,.medium-equation) { grid-column:1/-1; }
   .controls { display:grid; grid-template-columns:1fr 1fr; column-gap:30px; padding:17px 22px; }
   .controls>.row { grid-column:1/-1; }
   .controls section+section { margin:0; border:none; }
@@ -167,6 +167,7 @@ footer { border-top:1px solid var(--line); padding:22px 0 35px; gap:15px; color:
 .presets button { font-size:12px; padding:7px 5px; flex:1; font-weight:500; }
 .presets button:hover { border-color:var(--wand); }
 .controls .note { color:var(--muted); font-size:13px; line-height:1.5; }
+.medium-equation { margin-top:6px; }
 .maths { padding:30px 0 0; }
 .steps { display:grid; grid-template-columns:1fr 1fr 1fr; gap:26px; padding-block:18px 24px; border-bottom:1px solid var(--line); }
 .steps #split { color:var(--wave); font-variant-numeric:tabular-nums; }
@@ -413,8 +414,10 @@ footer p { margin-top:5px; color:var(--muted); }
           <input id="density" type="range" min="0.5" max="2" step="0.01" value="1.15"></div>
         <div class="control"><div class="row"><label for="gamma">Adiabatic index <span class="unit">γ</span></label><output for="gamma"></output></div>
           <input id="gamma" type="range" min="1.1" max="1.67" step="0.01" value="1.4"></div>
-        <div class="control"><div class="row"><label for="gas">Gas constant <span class="unit">/ J/(kg·K)</span></label><output for="gas"></output></div>
-          <input id="gas" type="range" min="180" max="520" step="0.05" value="287.05"></div>
+        <div class="control"><div class="row"><label for="gas">Specific gas constant <span class="unit">/ J/(kg·K)</span></label><output for="gas"></output></div>
+          <input id="gas" type="range" min="180" max="520" step="0.05" value="287.05" aria-describedby="medium-equation"></div>
+        <p class="note medium-equation" id="medium-equation">Sound speed <i>c</i> = √(γ<i>RT</i>),
+          where <i>R</i> is the specific gas constant and <i>T</i> is the temperature in kelvin.</p>
       </section>
     </aside>
   </div>
